@@ -1,9 +1,12 @@
 #!/usr/bin/env bash
 # mypctools/scripts/spicetify/install.sh
 # Spicetify theme installer (StarryNight or text)
-# v1.1.0
+# v1.3.0
 #
 # Changelog:
+#   1.3.0 - Fix apply failing on root-owned Spotify dirs (g+w alone granted nothing)
+#         - Exit non-zero when a step fails instead of reporting success
+#         - Back up only when Spotify is unpatched (spicetify 2.x keeps backups in ~/.local/state)
 #   1.1.0 - Add "text" theme option with popular color schemes
 #         - Theme selection menu (StarryNight vs text)
 #   1.0.1 - Fix first-run failure by fixing permissions before spicetify install
@@ -88,11 +91,19 @@ SPOTIFY_PATH=$(get_spotify_path)
 print_success "Found Spotify at $SPOTIFY_PATH"
 
 # Fix Spotify permissions FIRST (before spicetify install, since installer runs auto-backup)
-# Grant group-write rather than world-write; owner/group retain full read-write access.
+# Packages ship root:root, so g+w alone grants nothing — hand the group to the user first.
+# Spotify updates reset this; re-run the installer afterwards.
 print_info "Fixing Spotify permissions (requires sudo)..."
 ensure_sudo || exit 1
+USER_GROUP=$(id -gn)
+sudo chgrp "$USER_GROUP" "$SPOTIFY_PATH"
+sudo chgrp -R "$USER_GROUP" "$SPOTIFY_PATH/Apps"
 sudo chmod g+w "$SPOTIFY_PATH"
 sudo chmod -R g+w "$SPOTIFY_PATH/Apps"
+if [[ ! -w "$SPOTIFY_PATH" || ! -w "$SPOTIFY_PATH/Apps" ]]; then
+    print_error "Spotify directory is still not writable"
+    exit 1
+fi
 print_success "Permissions fixed"
 
 # Check required commands
@@ -103,13 +114,15 @@ for cmd in curl git tar; do
     fi
 done
 
+TEMP_DIR=$(mktemp -d)
+
 # Install spicetify CLI
 if [[ -f "$SPICETIFY_DIR/spicetify" ]]; then
     print_success "Spicetify already installed"
 else
     print_info "Installing spicetify CLI..."
-    curl -fsSL https://raw.githubusercontent.com/spicetify/cli/main/install.sh | sh
-    print_success "Spicetify installed"
+    # The vendor installer writes install.log to the current directory
+    (cd "$TEMP_DIR" && curl -fsSL https://raw.githubusercontent.com/spicetify/cli/main/install.sh | sh)
 fi
 
 # Add to PATH for this session
@@ -120,13 +133,18 @@ if ! command_exists spicetify; then
     exit 1
 fi
 
-# Create backup
-if [[ -d "$SPICETIFY_CONFIG/Backup" ]]; then
-    print_success "Spicetify backup already exists"
-else
+# Stock Spotify ships Apps/xpui.spa; apply replaces it with an unpacked xpui/ dir.
+# Back up only when stock (first run, or after a Spotify update) — spicetify
+# refuses to back up an already-patched install.
+if [[ -f "$SPOTIFY_PATH/Apps/xpui.spa" ]]; then
     print_info "Creating spicetify backup..."
-    spicetify backup
+    if ! spicetify backup; then
+        print_error "Spicetify backup failed"
+        exit 1
+    fi
     print_success "Backup created"
+else
+    print_success "Spotify already patched - keeping existing backup"
 fi
 
 # Theme selection
@@ -143,10 +161,15 @@ print_info "Selected theme: $THEME"
 
 # Download and install selected theme
 print_info "Downloading $THEME theme..."
-TEMP_DIR=$(mktemp -d)
-git clone --depth=1 --quiet https://github.com/spicetify/spicetify-themes.git "$TEMP_DIR/themes"
+if ! git clone --depth=1 --quiet https://github.com/spicetify/spicetify-themes.git "$TEMP_DIR/themes"; then
+    print_error "Failed to download themes"
+    exit 1
+fi
 mkdir -p "$SPICETIFY_CONFIG/Themes"
-cp -r "$TEMP_DIR/themes/$THEME" "$SPICETIFY_CONFIG/Themes/"
+if ! cp -r "$TEMP_DIR/themes/$THEME" "$SPICETIFY_CONFIG/Themes/"; then
+    print_error "Failed to install $THEME theme"
+    exit 1
+fi
 print_success "$THEME theme installed"
 
 # Color scheme selection based on theme
@@ -167,11 +190,16 @@ print_info "Selected: $selected"
 
 # Apply theme
 print_info "Configuring spicetify..."
-spicetify config current_theme "$THEME"
-spicetify config color_scheme "$selected"
+if ! spicetify config current_theme "$THEME" || ! spicetify config color_scheme "$selected"; then
+    print_error "Failed to configure spicetify"
+    exit 1
+fi
 
 print_info "Applying theme..."
-spicetify apply
+if ! spicetify apply; then
+    print_error "spicetify apply failed"
+    exit 1
+fi
 print_success "Theme applied!"
 
 # Done

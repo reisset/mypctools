@@ -24,7 +24,7 @@ if spicetify restore; then
     print_success "Spotify restored to vanilla"
     echo ""
 
-    # Restore Spotify directory permissions narrowed by the installer
+    # Undo the installer's group grant (packages ship root:root)
     get_spotify_path() {
         if [[ -d "/opt/spotify" ]]; then echo "/opt/spotify"
         elif [[ -d "/usr/share/spotify" ]]; then echo "/usr/share/spotify"
@@ -34,6 +34,8 @@ if spicetify restore; then
     SPOTIFY_PATH=$(get_spotify_path)
     if [[ -n "$SPOTIFY_PATH" ]]; then
         ensure_sudo && \
+        sudo chgrp root "$SPOTIFY_PATH" && \
+        sudo chgrp -R root "$SPOTIFY_PATH/Apps" && \
         sudo chmod g-w "$SPOTIFY_PATH" && \
         sudo chmod -R g-w "$SPOTIFY_PATH/Apps" && \
         print_success "Spotify permissions restored"

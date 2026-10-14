@@ -4,6 +4,15 @@ All notable changes to mypctools.
 
 ---
 
+## [Unreleased]
+
+### Fixed
+- **Spicetify never applied on a fresh install, yet reported success.** 0.38.0's narrowing from `a+wr` to `g+w` assumed the user was in the Spotify directory's group, but packages ship it `root:root`, so `g+w` granted nothing and `spicetify apply` failed on write. With no exit-code checks the installer still printed "Theme applied!" and exited 0, so the TUI logged it as completed. The installer now hands the directory's group to the user before adding group-write, verifies it is actually writable, and exits non-zero when any step fails. The uninstaller restores the `root` group.
+- **Spicetify backup check looked in the wrong place.** spicetify 2.x keeps backups under `~/.local/state/spicetify`, so the `~/.config/spicetify/Backup` check never matched. The installer now backs up only when Spotify is unpatched (`Apps/xpui.spa` present), since spicetify refuses to back up an already-patched install.
+- The vendor spicetify installer no longer leaves `install.log` in the working directory.
+
+---
+
 ## [0.42.1] - 2026-09-05
 
 ### Fixed
