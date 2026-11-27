@@ -38,7 +38,8 @@ safe_symlink() {
 
     # Backup existing file/symlink if it's not ours
     if [[ -e "$target" || -L "$target" ]]; then
-        local backup="$target.backup.$(date +%Y%m%d_%H%M%S)"
+        local backup
+        backup="$target.backup.$(date +%Y%m%d_%H%M%S)"
         mv "$target" "$backup"
         print_status "Backed up existing $name to: $(basename "$backup")"
     fi

@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
 # Fastfetch Config Installer
-# v1.0.0
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$SCRIPT_DIR/../../lib/terminal-install.sh"
@@ -12,14 +11,10 @@ install_fastfetch() {
         return 0
     fi
 
-    detect_distro
-
     print_status "Installing fastfetch..."
     case "$PKG_MGR" in
-        pacman) $PKG_INSTALL fastfetch ;;
-        apt)
-            $PKG_INSTALL fastfetch 2>/dev/null || install_fastfetch_deb
-            ;;
+        pacman) pkg_install fastfetch ;;
+        apt)    pkg_install fastfetch &>/dev/null || install_fastfetch_deb ;;
     esac
 
     if command -v fastfetch &>/dev/null; then
@@ -30,27 +25,23 @@ install_fastfetch() {
     fi
 }
 
-# Download latest .deb from GitHub releases (for Debian/Ubuntu/Pop where apt lacks fastfetch)
+# Only Debian 13+ packages fastfetch: install the .deb from its GitHub releases
 install_fastfetch_deb() {
-    print_status "Package not in repos, downloading from GitHub..."
-    local arch
+    print_status "fastfetch isn't packaged for this release, installing the .deb from GitHub..."
+    local arch url tmp rc
     arch=$(dpkg --print-architecture 2>/dev/null || echo "amd64")
     # fastfetch publishes aarch64 .debs; dpkg reports that arch as arm64
     [ "$arch" = "arm64" ] && arch="aarch64"
-    local api_url="https://api.github.com/repos/fastfetch-cli/fastfetch/releases/latest"
-    local deb_url
-    deb_url=$(curl -fsSL "$api_url" 2>/dev/null | grep -oP '"browser_download_url":\s*"\K[^"]*linux-'"$arch"'\.deb' | head -1)
+    url=$(github_asset_url fastfetch-cli/fastfetch "fastfetch-linux-${arch}\.deb") || return 1
 
-    if [ -z "$deb_url" ]; then
-        print_error "Could not find fastfetch .deb download URL"
-        return 1
-    fi
-
-    local tmp
     tmp=$(mktemp --suffix=.deb)
-    curl -fsSL -o "$tmp" "$deb_url" || { rm -f "$tmp"; return 1; }
-    sudo dpkg -i "$tmp"
+    # apt reads local .debs as its unprivileged _apt user
+    chmod 644 "$tmp"
+    # apt-get rather than dpkg -i, so any dependencies get resolved too
+    curl -fsSL -o "$tmp" "$url" && pkg_install "$tmp"
+    rc=$?
     rm -f "$tmp"
+    return $rc
 }
 
 # Link config

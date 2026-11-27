@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
 # Kitty Terminal Installer
-# v1.1.0 - Uses shared terminal-install.sh
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$SCRIPT_DIR/../../lib/terminal-install.sh"
@@ -9,21 +8,6 @@ source "$SCRIPT_DIR/../../lib/terminal-install.sh"
 if ! command -v kitty &>/dev/null; then
     init_sudo
 fi
-
-# Install kitty
-install_kitty() {
-    if command -v kitty &>/dev/null; then
-        print_success "kitty already installed"
-        return 0
-    fi
-
-    print_status "Installing kitty..."
-    case "$PKG_MGR" in
-        pacman) $PKG_INSTALL kitty ;;
-        apt) $PKG_INSTALL kitty ;;
-    esac
-    print_success "Installed kitty"
-}
 
 # Create kitty config (symlink to repo config)
 create_config() {
@@ -46,20 +30,26 @@ create_config() {
 
 # Main
 main() {
-    detect_distro
-    THEME_FILE="$HOME/.config/kitty/.theme"
-    select_theme
+    local failed=0
 
-    install_kitty
-    install_font
-    create_config
+    select_theme "$HOME/.config/kitty/.theme"
+
+    install_terminal kitty || return 1
+    install_font || failed=1
+    create_config || failed=1
     set_default_terminal "kitty" "kitty.desktop"
 
     echo ""
-    print_success "Installation complete!"
+    if [ $failed -eq 1 ]; then
+        print_warning "Installed with errors (see above)."
+    else
+        print_success "Installation complete!"
+    fi
     echo ""
     echo "Start kitty terminal to see the new config."
     echo "You may need to log out and back in for font changes to take effect."
+
+    return $failed
 }
 
 main "$@"

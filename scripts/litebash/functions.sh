@@ -1,28 +1,14 @@
 #!/usr/bin/env bash
 # LiteBash Functions
 
-# Auto-ls after cd (handles both arguments and no arguments)
+# Auto-ls after cd (_auto_ls is defined in aliases.sh)
 cd() {
-    if [ -n "$1" ]; then
-        builtin cd "$@" && eza -lh --group-directories-first --icons=auto
-    else
-        builtin cd ~ && eza -lh --group-directories-first --icons=auto
-    fi
-}
-
-# Yazi wrapper - changes directory on exit
-y() {
-    local tmp="$(mktemp -t "yazi-cwd.XXXXXX")"
-    yazi "$@" --cwd-file="$tmp"
-    if cwd="$(cat -- "$tmp")" && [ -n "$cwd" ] && [ "$cwd" != "$PWD" ]; then
-        builtin cd -- "$cwd"
-    fi
-    rm -f -- "$tmp"
+    builtin cd "$@" && _auto_ls
 }
 
 # Quick directory creation and navigation
 mkcd() {
-    mkdir -p "$1" && cd "$1"
+    mkdir -p "$1" && cd "$1" || return
 }
 
 # Extract any archive

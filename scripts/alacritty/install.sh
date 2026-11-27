@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
 # Alacritty Terminal Installer
-# v1.3.0 - Uses shared terminal-install.sh
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$SCRIPT_DIR/../../lib/terminal-install.sh"
@@ -9,21 +8,6 @@ source "$SCRIPT_DIR/../../lib/terminal-install.sh"
 if ! command -v alacritty &>/dev/null; then
     init_sudo
 fi
-
-# Install alacritty
-install_alacritty() {
-    if command -v alacritty &>/dev/null; then
-        print_success "alacritty already installed"
-        return 0
-    fi
-
-    print_status "Installing alacritty..."
-    case "$PKG_MGR" in
-        pacman) $PKG_INSTALL alacritty ;;
-        apt) $PKG_INSTALL alacritty ;;
-    esac
-    print_success "Installed alacritty"
-}
 
 # Create alacritty config (symlink to repo config)
 create_config() {
@@ -44,22 +28,40 @@ create_config() {
     safe_symlink "$SCRIPT_DIR/configs/$config_file" "$config_dir/alacritty.toml" "alacritty.toml ($config_file)"
 }
 
+# alacritty < 0.13 (Debian 12, Raspberry Pi OS bookworm) reads only YAML and
+# silently ignores alacritty.toml.
+check_version() {
+    local ver
+    ver=$(alacritty --version 2>/dev/null | awk '{print $2}')
+    [ -n "$ver" ] || return 0
+    if [ "$(printf '%s\n' 0.13.0 "$ver" | sort -V | head -1)" != "0.13.0" ]; then
+        print_warning "alacritty $ver is too old to read alacritty.toml (needs 0.13+), so this config will be ignored"
+    fi
+}
+
 # Main
 main() {
-    detect_distro
-    THEME_FILE="$HOME/.config/alacritty/.theme"
-    select_theme
+    local failed=0
 
-    install_alacritty
-    install_font
-    create_config
+    select_theme "$HOME/.config/alacritty/.theme"
+
+    install_terminal alacritty || return 1
+    check_version
+    install_font || failed=1
+    create_config || failed=1
     set_default_terminal "alacritty" "Alacritty.desktop"
 
     echo ""
-    print_success "Installation complete!"
+    if [ $failed -eq 1 ]; then
+        print_warning "Installed with errors (see above)."
+    else
+        print_success "Installation complete!"
+    fi
     echo ""
     echo "Start alacritty terminal to see the new config."
     echo "You may need to log out and back in for font changes to take effect."
+
+    return $failed
 }
 
 main "$@"

@@ -1,0 +1,23 @@
+name: Lint
+
+# Pushing to main is the release: every machine picks the change up at its
+# next `mypctools update`, so catch broken scripts before they land.
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Bash syntax
+        run: |
+          for f in mypctools $(git ls-files '*.sh'); do
+            bash -n "$f" || exit 1
+          done
+
+      - name: ShellCheck
+        run: shellcheck -S warning -x mypctools $(git ls-files '*.sh')

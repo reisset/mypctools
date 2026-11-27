@@ -4,11 +4,11 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Context
 
-mypctools is a personal Go TUI for setting up fresh Linux machines. Built with Bubble Tea / Lip Gloss. It is used to bootstrap a new machine (CachyOS, Ubuntu, Raspberry Pi), install a few script bundles, and then largely not opened again — favour future-proofing and unattended operation over features. When researching UI inspiration, produce concrete implementation plans with specific styling values (colors, padding, borders) rather than vague suggestions.
+mypctools is a personal set of bash script bundles for setting up fresh Linux machines, with a small bash launcher (`mypctools`) for a menu and CLI. It is used to bootstrap a new machine (CachyOS, Ubuntu, Raspberry Pi), install a few script bundles, and then largely not opened again: favour future-proofing, unattended operation and fewer moving parts over features.
 
 ## UI/UX Principles
 
-Default to minimal and concise for all UI text. Never add verbose descriptions to standard menu items — only short descriptions for user-created/custom items. Less is more.
+Default to minimal and concise for all UI text. Never add verbose descriptions to standard menu items. Less is more.
 
 ## Workflow
 
@@ -18,42 +18,40 @@ When implementing UI changes from a plan, show a preview of text content (labels
 
 ```
 mypctools/
-├── tui/                        # Go TUI source (Bubble Tea)
-│   ├── main.go
-│   ├── go.mod
-│   └── internal/
+├── mypctools                   # Launcher: menu, CLI, update (bash, symlinked into ~/.local/bin)
 ├── scripts/                    # Script bundles with install/uninstall.sh each
 │   ├── shared/                 # starship.toml, aliases.sh, TOOLS.md
-│   ├── litebash/               # Speed-focused bash (shell config only)
-│   ├── litezsh/                # Speed-focused zsh (syntax highlighting, autosuggestions)
+│   ├── litebash/               # bash + modern CLI tools (shell config only)
 │   ├── alacritty/              # alacritty terminal config (X11 + Wayland)
 │   ├── kitty/                  # kitty terminal config (X11 + Wayland)
 │   ├── fastfetch/              # Custom fastfetch config
-│   ├── screensaver/            # hypridle + tte screensaver (Hyprland only)
 │   ├── gnome-ubuntu/           # Ubuntu GNOME defaults for Arch (uses paru)
-│   ├── claude/                 # Claude Code skills and statusline
+│   ├── claude/                 # Claude Code statusline + cdsp alias
 │   └── spicetify/              # Spotify theming
 ├── lib/                        # Bash libraries
 │   ├── print.sh                # Zero-dependency print functions (pure ANSI)
-│   ├── distro-detect.sh        # Sets DISTRO_TYPE (arch|debian), PKG_MGR, PKG_INSTALL, PKG_UPDATE
-│   ├── tools-install.sh        # Shared CLI tool install/uninstall for litebash & litezsh
-│   ├── shell-setup.sh          # set_default_shell shared by litebash & litezsh
+│   ├── distro-detect.sh        # Sets DISTRO_TYPE (arch|debian), PKG_MGR; pkg_install / pkg_refresh
+│   ├── tools-install.sh        # litebash tools, rc-file and symlink helpers
+│   ├── github.sh               # github_asset_url(): release asset lookup with retries
+│   ├── shell-setup.sh          # set_default_shell
 │   ├── symlink.sh              # safe_symlink() with backup and idempotency
 │   └── terminal-install.sh     # Shared lib for terminal emulator installers
-├── .github/workflows/release.yml  # Binary releases on tag push
+├── .github/workflows/lint.yml  # bash -n + ShellCheck on every push to main
 ├── install.sh                  # curl|bash installer
 └── uninstall.sh
 ```
 
 ## Key Patterns
 
-**Adding a new script bundle**: Create `scripts/<name>/` with `install.sh` and optionally `uninstall.sh`. Register in `tui/internal/bundle/registry.go`. Set `AutoSync: true` for config-only bundles (safe to re-run silently) — leave false for bundles that install packages or have side-effects.
+**Adding a new script bundle**: Create `scripts/<name>/` with `install.sh` and optionally `uninstall.sh`, then add one line to `BUNDLES` in `mypctools`. Set autosync to `yes` only for config-only bundles (safe to re-run silently); leave `no` for bundles that install packages or have side-effects.
 
-**Shared tooling**: `lib/tools-install.sh` is sourced by both litebash and litezsh for CLI tool installs (zoxide, lazygit, yazi, starship, etc.). The canonical `starship.toml` lives in `scripts/shared/prompt/` and both bundles symlink to it. Shared aliases live in `scripts/shared/shell/aliases.sh`.
+**Installing packages**: always `pkg_install <pkg>...` (lib/distro-detect.sh), never `$PKG_INSTALL` or `sudo apt`/`pacman` directly. It batches into one transaction, falls back to one package at a time (one unknown name fails a whole apt run), refreshes the apt index once per run, and waits out the dpkg lock.
+
+**litebash tooling**: `lib/tools-install.sh` provides `install_shell_tools` (packages + CLI tools + a final check that each binary exists), `link_files` and `setup_rc_file`. The canonical `starship.toml` lives in `scripts/shared/prompt/`; aliases live in `scripts/shared/shell/aliases.sh`.
 
 ## Distro Support
 
-Targets **CachyOS** (primary Arch flavor) and **Debian/Ubuntu**. Fedora is intentionally removed and will not be re-added. `DISTRO_TYPE` values: `arch`, `debian`.
+Targets **CachyOS** (primary Arch flavor) and **Debian/Ubuntu**. Fedora is intentionally removed and will not be re-added. `DISTRO_TYPE` values: `arch`, `debian`. Bash only: LiteZsh was retired (bash is the default shell on both families; CachyOS defaults to fish, which litebash switches away from).
 
 ## Code Style
 
@@ -64,52 +62,24 @@ Targets **CachyOS** (primary Arch flavor) and **Debian/Ubuntu**. Fedora is inten
 
 ## Design Decisions
 
-**curl|bash vendor installers**: starship (`starship.rs/install.sh`) and spicetify (`spicetify/cli`) pipe directly from official vendor URLs. Intentional — official trusted installers, simplifies code, acceptable for a personal tool.
+**No compiled launcher**: mypctools was a Go/Bubble Tea TUI until November 2026. A binary can't update through git, so every TUI change needed a tag, a release, checksums and a self-updater, and the in-app "Pull Updates" only ever refreshed the scripts. The bash launcher lives in the repo, so updating the repo updates everything. Don't reintroduce a build or release step.
 
-**Runtime clone is a mirror, never merged**: the TUI reads scripts from `~/.local/share/mypctools`, a *separate* clone from your dev checkout — `findRootDir()` checks that path first, unconditionally. It is force-synced (`system.RepoSyncCmd`: fetch, unshallow if needed, `reset --hard origin/main`), never `git pull --ff-only`. A plain ff-pull cannot recover if remote history is ever rewritten, which strands the install permanently and also blocks the self-updater, since it pulls scripts before replacing the binary.
+**Runtime clone is a mirror, never merged**: `install.sh` clones to `~/.local/share/mypctools` and symlinks its `mypctools` into `~/.local/bin`. `mypctools update` force-syncs that clone (fetch, unshallow if needed, `reset --hard origin/main`), never `git pull --ff-only`: a plain ff-pull cannot recover if remote history is ever rewritten. `update` refuses to run anywhere else, so it can't wipe a dev checkout; running `./mypctools` from a checkout uses that checkout's scripts, which is how to test changes.
 
-**No system maintenance**: system update, cleanup and the service manager were removed in v0.42.0 — they were 36% of the Go code, were never used, and were the riskiest thing here (`pacman -Syu`, orphan removal, systemd control). Typing `paru -Syu` beats launching a TUI to run it. Don't add them back.
+**No system maintenance**: system update, cleanup and the service manager were removed in v0.42.0 — they were never used and were the riskiest thing here (`pacman -Syu`, orphan removal, systemd control). Typing `paru -Syu` beats launching a menu to run it. Don't add them back.
 
-**Package-first, GitHub second**: CLI tools install from the distro package manager and only scrape a GitHub release when no package provides them (`_tools_pkg_first` in `lib/tools-install.sh`). Release-asset regexes rot silently — three arm64 patterns were broken for months — and 7 unauthenticated API calls per run hit the 60/hr limit, after which the installer used to report success having installed nothing.
+**Package-first, GitHub second**: CLI tools install from the distro package manager and only scrape a GitHub release when no package provides them (`_tools_pkg_first` in `lib/tools-install.sh`). Release-asset regexes rot silently — three arm64 patterns were broken for months — and unauthenticated API calls are limited to 60/hr.
+
+**Never `pacman -Sy` on its own**: `-Sy` followed by `-S` is a partial upgrade, which Arch does not support and which can break installed packages when a shared library moves. Arch installs use the current database; if it's stale, `pkg_install` tells the user to run `pacman -Syu`. Debian refreshes with `apt-get update`, which is safe.
+
+**Runtime shell files change on every update**: `litebash.sh`, `aliases.sh` and `functions.sh` are symlinked into the runtime clone, so an edit reaches every machine at its next update, before any installer re-runs. Guard for tools that may be missing (`command -v`).
 
 **Headless is signalled explicitly, not inferred**: `is_noninteractive()` in `lib/print.sh` is true when `MYPCTOOLS_NONINTERACTIVE=1` **or** stdin is not a tty. Testing the tty alone is not enough — the CLI has a real terminal (so `sudo` can prompt) but must not ask questions. Every prompt goes through `confirm` or `simple_choose`, both of which take a default on EOF.
 
-## Go TUI (tui/)
+## Launcher (`mypctools`)
 
-**Building locally** (testing only):
-
-```bash
-cd ~/mypctools/tui && go build -o ~/.local/bin/mypctools ./main.go
-```
-
-**Releasing**: Any change under `tui/` requires a new semver tag. GitHub Actions builds and publishes the binary. The in-app self-updater downloads the new binary + runs a force-sync of the scripts.
-
-```bash
-git tag v0.X.Y && git push origin v0.X.Y
-```
-
-Script-only changes (`scripts/`, `lib/`) are safe to push to main without a tag.
-
-**Structure**:
-- `tui/internal/app/` — Root model, screen interface, navigation (Navigate/PopScreen)
-- `tui/internal/screen/` — Screen implementations (mainmenu, scripts, scriptmenu, exec, pullupdate)
-- `tui/internal/bundle/` — Script bundle registry, install detection, and script execution (`ScriptPath`/`Run`)
-- `tui/internal/theme/` — Single DefaultCyan palette, gradient logo, Lip Gloss styles
-- `tui/internal/ui/` — Shared components (list, badges, header, footer, shimmer, fadeup)
-- `tui/internal/state/` — Shared state (distro info, terminal size, update count)
-- `tui/internal/config/` — Version, log path, config dir constants
-- `tui/internal/cmd/` — Distro detection and the non-TUI subcommands (`install`/`uninstall`/`list`)
-- `tui/internal/logging/` — Operation logging to `~/.local/share/mypctools/mypctools.log`
-- `tui/internal/selfupdate/` — Binary self-update with SHA256 verification
-- `tui/internal/system/` — Desktop notifications and repo sync
-
-**Patterns**:
-- Screens implement `app.Screen`: `Init()`, `Update()`, `View()`, `Title()`, `ShortHelp()`, `HandlesBack()`
-- Navigation: `app.Navigate(screen)` pushes, `app.PopScreen()` pops
-- Menu rendering: `ui.RenderList()` — cyan `│` bar highlight, separators, suffixes
-- List width: `ListConfig.MaxInnerWidth` controls max content width (default 50, scripts uses 80)
-- Separator-injected cursor offset: when a visual separator precedes the last item (Back), use `listCursor = m.cursor + 1`
-- Script execution: `tea.ExecProcess()` suspends TUI, gives script full terminal control
-- Animations: `ui.Shimmer` for loading states, `ui.FadeUp` for staggered completion reveals
-- Toast messages: `app.Toast()` for auto-dismissing post-operation notifications
-- Logging: `logging.LogAction()` for all operations; `system.Notify()` for long operations
+- One file of bash; all logic in functions, `main "$@"` on the last line so an update can't rewrite it mid-parse.
+- `BUNDLES` registry: `id|name|description|marker|autosync`. Installed = the marker path (relative to `$HOME`) exists.
+- Menu runs scripts attached to the terminal with prompts allowed; the `install`/`uninstall` CLI sets `MYPCTOOLS_NONINTERACTIVE=1`, validates every name before running anything, and exits non-zero if any bundle failed.
+- `update` re-runs installed autosync bundles headless after pulling, and reports any that failed.
+- **Releasing**: push to main. CI lints it; machines pick it up at their next `mypctools update`.

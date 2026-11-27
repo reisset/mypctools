@@ -4,6 +4,7 @@
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 LITEBASH_DIR="$HOME/.local/share/litebash"
+# shellcheck disable=SC2034  # used by lib/tools-install.sh
 LOCAL_BIN="$HOME/.local/bin"
 
 source "$SCRIPT_DIR/../../lib/print.sh"

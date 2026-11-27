@@ -7,22 +7,18 @@
 | `ll` | eza -al | Long listing |
 | `lt` | eza --tree | Tree view |
 | `cat` | bat | Syntax highlighting |
-| `grep` | ripgrep | Fast search |
-| `find` | fd | Fast file finder |
 | `top` | btop | System monitor |
 | `vim/nano` | micro | Easy editor |
 
 ## Standalone Tools
 | Command | Description |
 |---------|-------------|
-| `dysk` | Disk filesystem info |
-| `dust` | Directory disk usage |
+| `rg` | ripgrep: fast search (grep stays grep) |
+| `fd` | Fast file finder (find stays find) |
 | `fzf` | Fuzzy finder |
 | `zoxide` | Smart cd (use `z`) |
 | `lazygit` | Git TUI (`lg`) |
-| `yazi` | File manager (`y`) |
 | `tldr` | Quick man pages |
-| `glow` | Markdown viewer |
 | `gh` | GitHub CLI |
 
 ## Git Shortcuts
@@ -31,13 +27,11 @@
 ## Navigation
 `..` `...` `....` = cd up 1/2/3 levels
 `z <dir>` = smart jump (zoxide)
-`y` = yazi file manager
 
-## Zsh Features
-- **Syntax highlighting** — commands colored as you type (red = invalid)
-- **Autosuggestions** — ghost text from history (press → to accept)
-- **History search** — type partial command, press ↑ to find matches
-- **Tab completion** — navigate with arrow keys
+## fzf
+- `Ctrl-R` = fuzzy history search
+- `Ctrl-T` = fuzzy file picker
+- `Alt-C` = fuzzy cd
 
 ## Tips
 - `c` = clear, `h` = history, `q` = exit

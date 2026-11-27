@@ -12,7 +12,7 @@ echo ""
 
 echo "Removing mypctools..."
 
-[[ -f "$BIN_PATH" ]] && rm "$BIN_PATH" && echo "  Removed binary"
+[[ -e "$BIN_PATH" || -L "$BIN_PATH" ]] && rm "$BIN_PATH" && echo "  Removed mypctools command"
 [[ -d "$INSTALL_DIR" ]] && rm -rf "$INSTALL_DIR" && echo "  Removed $INSTALL_DIR"
 
 echo ""

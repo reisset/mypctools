@@ -9,26 +9,21 @@ source "$SCRIPT_DIR/../../lib/distro-detect.sh"
 # jq drives the settings.json merge below and statusline.sh at runtime.
 if ! command -v jq &>/dev/null; then
     print_status "Installing jq..."
-    $PKG_INSTALL jq
+    pkg_install jq
     command -v jq &>/dev/null || { print_error "jq is required but could not be installed"; exit 1; }
 fi
 
 echo "Installing Claude Code config..."
 
-mkdir -p ~/.claude/skills
+mkdir -p ~/.claude
 
-# Copy skills (directories containing SKILL.md)
-if [ -d "$SCRIPT_DIR/skills" ]; then
-    for skill in "$SCRIPT_DIR/skills"/*/; do
-        [ -d "$skill" ] || continue
-        skill_name=$(basename "$skill")
-        # Remove existing (handles symlinks from older setups)
+# Skills this bundle used to copy in; Claude Code now ships official equivalents.
+for skill_name in bloat-remover docx-expert pdf-expert pptx-expert writing-clearly-and-concisely xlsx-expert; do
+    if [ -e ~/.claude/skills/"$skill_name" ]; then
         rm -rf ~/.claude/skills/"$skill_name"
-        cp -r "$skill" ~/.claude/skills/
-        echo "  Installed skill: $skill_name"
-    done
-fi
-
+        echo "  Removed legacy skill: $skill_name"
+    fi
+done
 
 # Copy statusline script
 if [ -f "$SCRIPT_DIR/statusline.sh" ]; then

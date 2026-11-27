@@ -1,0 +1,317 @@
+#!/usr/bin/env bash
+# mypctools: menu and CLI for the script bundles in this repo.
+#
+# The launcher lives in the repo, so updating the repo updates it too: no
+# binary, no release step. Everything runs from main() on the last line, so
+# bash has parsed the whole file before an update can rewrite it.
+
+ROOT="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)"
+MIRROR="$HOME/.local/share/mypctools"
+
+source "$ROOT/lib/print.sh"
+
+# id|name|description|marker (relative to $HOME)|autosync
+# AutoSync bundles are config-only and safe to re-run silently, so `update`
+# re-runs them; leave it "no" for anything that installs packages.
+BUNDLES=(
+    "litebash|LiteBash|bash + modern CLI tools|.local/share/litebash/litebash.sh|no"
+    "alacritty|Alacritty|terminal config|.config/alacritty/alacritty.toml|yes"
+    "kitty|Kitty|terminal config|.config/kitty/kitty.conf|yes"
+    "fastfetch|Fastfetch|system info config|.config/fastfetch/config.jsonc|yes"
+    "gnome-ubuntu|GNOME Ubuntu|Ubuntu look on Arch|.local/share/gnome-ubuntu/installed|no"
+    "claude|Claude|statusline + cdsp|.claude/statusline.sh|yes"
+    "spicetify|Spicetify|Spotify theme|.config/spicetify/config-xpui.ini|no"
+)
+
+# ---- Registry helpers ----
+
+# Split a registry entry into the B_* variables
+_load() {
+    IFS='|' read -r B_ID B_NAME B_DESC B_MARKER B_AUTOSYNC <<<"$1"
+}
+
+# _find <id>: load the bundle with that id; non-zero if there is none
+_find() {
+    local entry
+    for entry in "${BUNDLES[@]}"; do
+        _load "$entry"
+        [[ "$B_ID" == "$1" ]] && return 0
+    done
+    return 1
+}
+
+_installed() { [[ -e "$HOME/$B_MARKER" ]]; }
+
+# _run <install|uninstall> [VAR=value...]: run the loaded bundle's script,
+# attached to the terminal so sudo can prompt
+_run() {
+    local script="$ROOT/scripts/$B_ID/$1.sh"
+    shift
+    if [[ ! -f "$script" ]]; then
+        print_error "No such script: $script"
+        return 1
+    fi
+    env "$@" bash "$script"
+}
+
+_join() {
+    local out="$1" item
+    shift
+    for item in "$@"; do out+=", $item"; done
+    echo "$out"
+}
+
+_pause() { read -rp "Press Enter to continue" _ || true; }
+
+# ---- Update ----
+
+# Re-run installed AutoSync bundles headless, so changes to their installers
+# take effect. Bundles removed from the repo are skipped.
+sync_installed() {
+    local entry ok=() bad=()
+    for entry in "${BUNDLES[@]}"; do
+        _load "$entry"
+        [[ "$B_AUTOSYNC" == "yes" ]] && _installed || continue
+        [[ -f "$ROOT/scripts/$B_ID/install.sh" ]] || continue
+        if MYPCTOOLS_NONINTERACTIVE=1 bash "$ROOT/scripts/$B_ID/install.sh" </dev/null >/dev/null 2>&1; then
+            ok+=("$B_NAME")
+        else
+            bad+=("$B_NAME")
+        fi
+    done
+    [[ ${#ok[@]} -gt 0 ]] && print_success "Re-synced: $(_join "${ok[@]}")"
+    [[ ${#bad[@]} -gt 0 ]] && print_warning "Re-sync failed: $(_join "${bad[@]}") (run them from the menu to see why)"
+    return 0
+}
+
+# The installed copy is a read-only mirror, so it is force-synced, never
+# merged: a plain pull can't recover once upstream history is rewritten.
+update_repo() {
+    if [[ "$ROOT" != "$MIRROR" ]]; then
+        print_error "update only runs from the installed copy ($MIRROR)."
+        echo "This is a dev checkout: use git here." >&2
+        return 1
+    fi
+
+    print_status "Updating mypctools..."
+    local fetch=(fetch --tags --force --prune --quiet origin)
+    if [[ "$(git -C "$ROOT" rev-parse --is-shallow-repository)" == "true" ]]; then
+        fetch=(fetch --unshallow --tags --force --prune --quiet origin)
+    fi
+    if ! git -C "$ROOT" "${fetch[@]}"; then
+        print_error "Could not reach GitHub, nothing changed."
+        return 1
+    fi
+
+    local incoming
+    incoming=$(git -C "$ROOT" log --oneline HEAD..origin/main)
+    if ! git -C "$ROOT" reset --hard --quiet origin/main; then
+        print_error "Could not reset to origin/main."
+        return 1
+    fi
+
+    if [[ -z "$incoming" ]]; then
+        print_success "Already up to date"
+        return 0
+    fi
+    sed 's/^/  /' <<<"$incoming"
+    sync_installed
+    print_success "Up to date"
+}
+
+# Commits waiting on origin/main; prints nothing when offline or in a dev checkout
+_update_count() {
+    [[ "$ROOT" == "$MIRROR" ]] || return 0
+    timeout 3 git -C "$ROOT" fetch --quiet origin main 2>/dev/null || return 0
+    git -C "$ROOT" rev-list --count HEAD..origin/main 2>/dev/null
+}
+
+# ---- Menu ----
+
+_run_reported() {
+    local action="$1" past="installed" rc
+    [[ "$action" == "uninstall" ]] && past="uninstalled"
+    echo ""
+    _run "$action"
+    rc=$?
+    echo ""
+    if [[ $rc -eq 0 ]]; then
+        print_success "$B_NAME $past"
+    else
+        print_error "$B_NAME $action failed (exit $rc)"
+    fi
+    _pause
+}
+
+bundle_menu() {
+    local state="not installed" label="Install" can_uninstall=false choice
+    if _installed; then
+        state="installed"
+        label="Reinstall"
+        [[ -f "$ROOT/scripts/$B_ID/uninstall.sh" ]] && can_uninstall=true
+    fi
+
+    [[ -t 1 ]] && clear
+    echo -e "${BLUE}$B_NAME${NC} · $state"
+    echo ""
+    echo "  1) $label"
+    $can_uninstall && echo "  2) Uninstall"
+    echo "  b) Back"
+    echo ""
+    read -rp "Select: " choice || return 0
+
+    case "$choice" in
+        1) _run_reported install ;;
+        2) $can_uninstall && _run_reported uninstall ;;
+    esac
+}
+
+menu() {
+    local distro count entry mark i choice rc
+    distro=$(grep -m1 '^NAME=' /etc/os-release 2>/dev/null | cut -d= -f2- | tr -d '"')
+    count=$(_update_count)
+
+    while true; do
+        [[ -t 1 ]] && clear
+        echo -e "${BLUE}mypctools${NC} · ${distro:-Linux}"
+        echo ""
+        i=0
+        for entry in "${BUNDLES[@]}"; do
+            _load "$entry"
+            i=$((i + 1))
+            mark=""
+            _installed && mark="${GREEN}✓${NC}"
+            printf "  %d) %-13s %-24s %b\n" "$i" "$B_NAME" "$B_DESC" "$mark"
+        done
+        echo ""
+        if [[ "${count:-0}" -gt 0 ]]; then
+            echo "  u) Update ($count new)    q) Quit"
+        else
+            echo "  u) Update    q) Quit"
+        fi
+        echo ""
+        # EOF quits: never act on input that isn't there
+        read -rp "Select: " choice || { echo ""; return 0; }
+
+        case "$choice" in
+            q|Q) return 0 ;;
+            u|U)
+                echo ""
+                update_repo
+                rc=$?
+                _pause
+                # Restart on the updated launcher
+                [[ $rc -eq 0 ]] && exec "$ROOT/mypctools"
+                ;;
+            *)
+                if [[ "$choice" =~ ^[0-9]+$ ]] && (( choice >= 1 && choice <= ${#BUNDLES[@]} )); then
+                    _load "${BUNDLES[choice - 1]}"
+                    bundle_menu
+                fi
+                ;;
+        esac
+    done
+}
+
+# ---- CLI ----
+
+# Install or uninstall each named bundle in order. Every bundle is attempted
+# even if an earlier one fails, so a fresh machine gets as far as it can.
+cli_run() {
+    local action="$1"
+    shift
+    if [[ $# -eq 0 ]]; then
+        echo "Usage: mypctools $action <bundle>..." >&2
+        echo "Run 'mypctools list' to see available bundles." >&2
+        return 1
+    fi
+    if [[ $EUID -eq 0 ]]; then
+        echo "Do not run as root. Use your normal user." >&2
+        return 1
+    fi
+
+    # Resolve everything up front so a typo can't half-configure a machine
+    local ids=() id seen=" "
+    for id in "$@"; do
+        [[ "$seen" == *" $id "* ]] && continue
+        seen+="$id "
+        if ! _find "$id"; then
+            echo "Unknown bundle: $id" >&2
+            echo "Run 'mypctools list' to see available bundles." >&2
+            return 1
+        fi
+        ids+=("$id")
+    done
+
+    local verb="Installing" past="Installed" failed=() n=0
+    if [[ "$action" == "uninstall" ]]; then
+        verb="Uninstalling"
+        past="Uninstalled"
+    fi
+
+    for id in "${ids[@]}"; do
+        _find "$id"
+        n=$((n + 1))
+        echo ""
+        echo "==> $verb $B_NAME ($n/${#ids[@]})"
+        if ! _run "$action" MYPCTOOLS_NONINTERACTIVE=1; then
+            echo "==> $B_NAME $action failed" >&2
+            failed+=("$id")
+        fi
+    done
+
+    if [[ ${#failed[@]} -gt 0 ]]; then
+        echo "" >&2
+        echo "$past $(( ${#ids[@]} - ${#failed[@]} )) of ${#ids[@]}. Failed: ${failed[*]}" >&2
+        return 1
+    fi
+    if [[ ${#ids[@]} -gt 1 ]]; then
+        echo ""
+        echo "$past ${#ids[@]} of ${#ids[@]}."
+    fi
+}
+
+cli_list() {
+    local entry mark
+    echo "Bundles (✓ = installed):"
+    echo ""
+    for entry in "${BUNDLES[@]}"; do
+        _load "$entry"
+        mark=" "
+        _installed && mark="✓"
+        printf "  %s %-14s %s\n" "$mark" "$B_ID" "$B_DESC"
+    done
+}
+
+usage() {
+    cat <<'EOF'
+Usage: mypctools [command]
+
+  (no command)           open the menu
+  install <bundle>...    install bundles without the menu
+  uninstall <bundle>...  uninstall bundles without the menu
+  list                   show bundles and what's installed
+  update                 update mypctools and re-sync configs
+  -v, --version          show the installed version
+
+Example: mypctools install litebash kitty fastfetch claude
+EOF
+}
+
+main() {
+    case "${1:-}" in
+        "")                menu ;;
+        install|uninstall) cli_run "$@" ;;
+        list)              cli_list ;;
+        update)            update_repo ;;
+        -h|--help)         usage ;;
+        -v|--version)      echo "mypctools $(git -C "$ROOT" log -1 --format='%h (%cs)' 2>/dev/null)" ;;
+        *)
+            echo "Unknown command: $1" >&2
+            echo "Run 'mypctools --help' for usage." >&2
+            return 1
+            ;;
+    esac
+}
+
+main "$@"

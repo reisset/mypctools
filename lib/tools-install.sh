@@ -1,44 +1,29 @@
 #!/usr/bin/env bash
 # mypctools/lib/tools-install.sh
-# Shared tool installation/uninstallation for litebash and litezsh
-# v1.1.0 - Added safe_symlink helper with backup support
-
-# Required variables from caller:
-#   LOCAL_BIN - path to ~/.local/bin
-#   ARCH - uname -m output
-#   PKG_MGR - pacman/apt
-#   PKG_INSTALL - install command string
-# Required functions from caller:
-#   print_status, print_success, print_warning, pkg_install
+# Packages, CLI tools and shell-config helpers for litebash.
+#
+# Caller sets LOCAL_BIN. Installers also source lib/distro-detect.sh, which the
+# install functions here need; uninstallers only use the uninstall helpers.
 
 _TOOLS_LIB_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SHARED_STARSHIP_TOML="$(readlink -f "$_TOOLS_LIB_DIR/../scripts/shared/prompt/starship.toml")"
+ARCH="${ARCH:-$(uname -m)}"
 
+source "$_TOOLS_LIB_DIR/print.sh"
 source "$_TOOLS_LIB_DIR/symlink.sh"
-
-# Fetch a GitHub API URL with up to 3 retries and exponential backoff.
-_curl_github_api() {
-    local url="$1"
-    local auth_header=()
-    [ -n "${GITHUB_TOKEN:-}" ] && auth_header=(-H "Authorization: token $GITHUB_TOKEN")
-    local response i
-    for i in 1 2 3; do
-        response=$(curl -fsSL "${auth_header[@]}" "$url" 2>/dev/null)
-        [[ -n "$response" ]] && { echo "$response"; return 0; }
-        [[ $i -lt 3 ]] && sleep $((2 ** i))
-    done
-    return 1
-}
+source "$_TOOLS_LIB_DIR/github.sh"
 
 # Tools that may end up in ~/.local/bin when no distro package provides them
-LOCAL_TOOLS=(zoxide lazygit tldr glow dysk dust yazi starship)
+LOCAL_TOOLS=(fzf eza zoxide lazygit tldr starship)
 
-# Try the distro package before scraping a GitHub release. Packages don't rot
-# when upstream renames a release asset, and don't burn the 60/hr unauthenticated
-# GitHub API quota. Returns non-zero if the binary still isn't available.
+# Tools litebash no longer installs; install_shell_tools deletes our old copies
+RETIRED_TOOLS=(glow dysk dust yazi)
+
+# Try the distro package before a GitHub release. Packages don't rot when
+# upstream renames a release asset, and don't spend the GitHub API quota.
 # Usage: _tools_pkg_first <binary> <pacman-pkg> <apt-pkg>
 _tools_pkg_first() {
-    local binary="$1" arch_pkg="$2" deb_pkg="$3" pkg
+    local binary="$1" pkg
 
     if command -v "$binary" &>/dev/null; then
         print_success "$binary already installed"
@@ -46,13 +31,14 @@ _tools_pkg_first() {
     fi
 
     case "$PKG_MGR" in
-        pacman) pkg="$arch_pkg" ;;
-        apt)    pkg="$deb_pkg" ;;
-        *)      return 1 ;;
+        pacman) pkg="$2" ;;
+        apt)    pkg="$3" ;;
     esac
     [ -n "$pkg" ] || return 1
 
-    $PKG_INSTALL "$pkg" &>/dev/null
+    # Quiet: on older Debian/Ubuntu releases many of these aren't packaged,
+    # and the GitHub fallback handles that.
+    pkg_install "$pkg" &>/dev/null
     if command -v "$binary" &>/dev/null; then
         print_success "Installed $binary via $PKG_MGR"
         return 0
@@ -60,94 +46,40 @@ _tools_pkg_first() {
     return 1
 }
 
-# Install from GitHub releases (generic)
-_tools_install_from_github() {
-    local repo="$1"
-    local binary="$2"
-    local pattern="$3"
-    local extract_path="$4"  # Optional: path inside archive
-
-    if command -v "$binary" &>/dev/null; then
-        print_success "$binary already installed"
-        return 0
-    fi
+# Install <binary> into LOCAL_BIN from the newest GitHub release asset whose
+# name ends with <regex>: either the raw binary, or an archive containing it.
+# Usage: _tools_github <owner/repo> <binary> <regex>
+_tools_github() {
+    local repo="$1" binary="$2" pattern="$3" url tmp_dir rc
 
     print_status "Installing $binary from GitHub ($repo)..."
+    url=$(github_asset_url "$repo" "$pattern") || return 1
 
-    local api_url="https://api.github.com/repos/$repo/releases/latest"
-    local api_response
-    api_response=$(_curl_github_api "$api_url")
-
-    if [ -z "$api_response" ]; then
-        print_warning "GitHub API unreachable for $binary — check network or set GITHUB_TOKEN"
-        return 1
-    fi
-
-    # Check for GitHub API rate limiting
-    if echo "$api_response" | grep -q '"API rate limit exceeded"' 2>/dev/null; then
-        print_warning "GitHub API rate limit hit — try again later or set GITHUB_TOKEN"
-        return 1
-    fi
-
-    local download_url
-    download_url=$(echo "$api_response" | grep -oP "\"browser_download_url\":\s*\"\K[^\"]*${pattern}[^\"]*" | head -1)
-
-    if [ -z "$download_url" ]; then
-        print_warning "Could not find release for $binary (pattern: $pattern)"
-        return 1
-    fi
-
-    local tmp_dir
     tmp_dir=$(mktemp -d)
-    local filename
-    filename=$(basename "$download_url")
-
-    # Use subshell to avoid leaking CWD into deleted tmpdir
     (
-    cd "$tmp_dir" || exit 1
-    if ! curl -fsSL -o "$filename" "$download_url"; then
-        exit 1
-    fi
-
-    # Extract based on file type
-    case "$filename" in
-        *.tar.gz|*.tgz)
-            tar xzf "$filename" || exit 1
-            ;;
-        *.tar.xz)
-            tar xJf "$filename" || exit 1
-            ;;
-        *.zip)
-            unzip -q "$filename" || exit 1
-            ;;
-        *)
-            # Assume raw binary
-            chmod +x "$filename"
-            mkdir -p "$LOCAL_BIN"
-            mv "$filename" "$LOCAL_BIN/$binary"
-            exit 0
-            ;;
-    esac
-
-    # Find and install binary
-    local binary_path
-    if [ -n "$extract_path" ]; then
-        binary_path="$extract_path"
-    else
-        binary_path=$(find . -name "$binary" -type f -executable 2>/dev/null | head -1)
-        [ -z "$binary_path" ] && binary_path=$(find . -name "$binary" -type f 2>/dev/null | head -1)
-    fi
-
-    if [ -n "$binary_path" ] && [ -f "$binary_path" ]; then
-        chmod +x "$binary_path"
-        mv "$binary_path" "$LOCAL_BIN/$binary"
-    else
-        exit 1
-    fi
+        cd "$tmp_dir" || exit 1
+        file="${url##*/}"
+        curl -fsSL -o "$file" "$url" || exit 1
+        case "$file" in
+            *.tar.gz|*.tgz) tar xzf "$file" || exit 1 ;;
+            *.tar.xz)       tar xJf "$file" || exit 1 ;;
+            *.zip)          unzip -q "$file" || exit 1 ;;
+            *)              mv "$file" "$binary" ;;
+        esac
+        found=$(find . -type f -name "$binary" | head -1)
+        [ -n "$found" ] || exit 1
+        mkdir -p "$LOCAL_BIN"
+        install -m 755 "$found" "$LOCAL_BIN/$binary"
     )
-    local rc=$?
-
+    rc=$?
     rm -rf "$tmp_dir"
+
+    # Catch a build that can't run here (e.g. linked against a newer glibc)
+    # now, rather than at first use.
+    if [ $rc -eq 0 ] && ! "$LOCAL_BIN/$binary" --version &>/dev/null; then
+        rm -f "$LOCAL_BIN/$binary"
+        rc=1
+    fi
 
     if [ $rc -eq 0 ]; then
         print_success "Installed $binary"
@@ -157,159 +89,8 @@ _tools_install_from_github() {
     return $rc
 }
 
-# Install tldr/tealdeer (raw binary, no extension — needs special handling to skip .sha256)
-_tools_install_tldr() {
-    if command -v tldr &>/dev/null; then
-        print_success "tldr already installed"
-        return 0
-    fi
-
-    print_status "Installing tldr from GitHub..."
-    local api_url="https://api.github.com/repos/tealdeer-rs/tealdeer/releases/latest"
-    local auth_header=()
-    [ -n "${GITHUB_TOKEN:-}" ] && auth_header=(-H "Authorization: token $GITHUB_TOKEN")
-    local download_url
-    download_url=$(curl -fsSL "${auth_header[@]}" "$api_url" 2>/dev/null \
-        | grep -o '"browser_download_url": "[^"]*"' \
-        | grep "linux-${ARCH}-musl" \
-        | grep -v "\.sha256" \
-        | head -1 \
-        | grep -o 'https://[^"]*')
-
-    if [ -z "$download_url" ]; then
-        print_warning "Could not find tldr release"
-        return 1
-    fi
-
-    if curl -fsSL -o "$LOCAL_BIN/tldr" "$download_url"; then
-        chmod +x "$LOCAL_BIN/tldr"
-        print_success "Installed tldr"
-    else
-        print_warning "Failed to install tldr"
-        return 1
-    fi
-}
-
-# Install dysk (single zip, no arch-specific builds)
-_tools_install_dysk() {
-    if command -v dysk &>/dev/null; then
-        print_success "dysk already installed"
-        return 0
-    fi
-
-    print_status "Installing dysk from GitHub..."
-    local api_url="https://api.github.com/repos/Canop/dysk/releases/latest"
-    local download_url
-    download_url=$(curl -fsSL "$api_url" 2>/dev/null | grep -oP '"browser_download_url":\s*"\K[^"]+\.zip' | head -1)
-
-    if [ -z "$download_url" ]; then
-        print_warning "Could not find dysk release"
-        return 1
-    fi
-
-    local tmp_dir
-    tmp_dir=$(mktemp -d)
-
-    # Use subshell to avoid leaking CWD into deleted tmpdir
-    (
-    cd "$tmp_dir" || exit 1
-    curl -fsSL -o "dysk.zip" "$download_url" || exit 1
-    unzip -q "dysk.zip"
-
-    # The zip ships every target (build/<triple>/dysk), including macOS and
-    # armv7. Picking the first match installs the wrong architecture.
-    local target
-    case "$ARCH" in
-        x86_64)  target="x86_64-unknown-linux-musl" ;;
-        aarch64) target="aarch64-unknown-linux-musl" ;;
-        *)       exit 1 ;;
-    esac
-
-    local binary_path
-    binary_path=$(find . -path "*/$target/dysk" -type f 2>/dev/null | head -1)
-
-    if [ -n "$binary_path" ] && [ -f "$binary_path" ]; then
-        chmod +x "$binary_path"
-        mv "$binary_path" "$LOCAL_BIN/dysk"
-    else
-        exit 1
-    fi
-    )
-    local rc=$?
-
-    rm -rf "$tmp_dir"
-
-    if [ $rc -eq 0 ]; then
-        print_success "Installed dysk"
-    else
-        print_warning "Failed to install dysk"
-    fi
-    return $rc
-}
-
-# Install dust (disk usage analyzer)
-_tools_install_dust() {
-    if command -v dust &>/dev/null; then
-        print_success "dust already installed"
-        return 0
-    fi
-
-    print_status "Installing dust from GitHub..."
-    local api_url="https://api.github.com/repos/bootandy/dust/releases/latest"
-    local download_url
-    local pattern
-
-    case "$ARCH" in
-        x86_64) pattern="x86_64-unknown-linux-musl.tar.gz" ;;
-        aarch64) pattern="aarch64-unknown-linux-musl.tar.gz" ;;
-        *) print_warning "Unsupported architecture for dust: $ARCH"; return 1 ;;
-    esac
-
-    download_url=$(curl -fsSL "$api_url" 2>/dev/null | grep -oP '"browser_download_url":\s*"\K[^"]*'"$pattern"'[^"]*' | head -1)
-
-    if [ -z "$download_url" ]; then
-        print_warning "Could not find dust release"
-        return 1
-    fi
-
-    local tmp_dir
-    tmp_dir=$(mktemp -d)
-
-    # Use subshell to avoid leaking CWD into deleted tmpdir
-    (
-    cd "$tmp_dir" || exit 1
-    curl -fsSL -o "dust.tar.gz" "$download_url" || exit 1
-    tar xzf "dust.tar.gz"
-
-    local binary_path
-    binary_path=$(find . -name "dust" -type f -executable 2>/dev/null | head -1)
-    [ -z "$binary_path" ] && binary_path=$(find . -name "dust" -type f 2>/dev/null | head -1)
-
-    if [ -n "$binary_path" ] && [ -f "$binary_path" ]; then
-        chmod +x "$binary_path"
-        mv "$binary_path" "$LOCAL_BIN/dust"
-    else
-        exit 1
-    fi
-    )
-    local rc=$?
-
-    rm -rf "$tmp_dir"
-
-    if [ $rc -eq 0 ]; then
-        print_success "Installed dust"
-    else
-        print_warning "Failed to install dust"
-    fi
-    return $rc
-}
-
-# Install starship via official script
+# Install starship via its official script (see Design Decisions in CLAUDE.md)
 _tools_install_starship() {
-    if command -v starship &>/dev/null; then
-        print_success "starship already installed"
-        return 0
-    fi
     print_status "Installing starship..."
     if curl -fsSL https://starship.rs/install.sh | sh -s -- -y -b "$LOCAL_BIN"; then
         print_success "Installed starship"
@@ -319,57 +100,37 @@ _tools_install_starship() {
     fi
 }
 
-# Install the CLI tools, preferring distro packages over GitHub releases.
-# Returns non-zero if any tool could not be installed.
+# The CLI tools beyond the base packages. Failures are reported by the
+# caller's final check, so each line only has to try.
 install_all_tools() {
-    local _step=0 _total=8
-    local failed=()
-    _show_step() { ((_step++)); print_status "[$_step/$_total] $1"; }
-
-    # goreleaser projects (lazygit, glow) label arm64 assets "arm64", not "aarch64"
+    # lazygit (a goreleaser project) labels arm64 assets "arm64"
     local goarch="$ARCH"
     [ "$ARCH" = "aarch64" ] && goarch="arm64"
+    # eza publishes no aarch64 musl build
+    local eza_libc="musl"
+    [ "$ARCH" = "aarch64" ] && eza_libc="gnu"
 
-    _show_step "Installing zoxide..."
-    _tools_pkg_first zoxide zoxide zoxide \
-        || _tools_install_from_github "ajeetdsouza/zoxide" "zoxide" "${ARCH}.*linux.*musl" \
-        || failed+=(zoxide)
-
-    _show_step "Installing lazygit..."
-    _tools_pkg_first lazygit lazygit lazygit \
-        || _tools_install_from_github "jesseduffield/lazygit" "lazygit" "linux_${goarch}\.tar\.gz" \
-        || failed+=(lazygit)
-
-    _show_step "Installing tldr..."
-    _tools_pkg_first tldr tealdeer tealdeer || _tools_install_tldr || failed+=(tldr)
-
-    _show_step "Installing glow..."
-    _tools_pkg_first glow glow glow \
-        || _tools_install_from_github "charmbracelet/glow" "glow" "Linux_${goarch}\.tar\.gz" \
-        || failed+=(glow)
-
-    _show_step "Installing dysk..."
-    _tools_pkg_first dysk dysk dysk || _tools_install_dysk || failed+=(dysk)
-
-    _show_step "Installing dust..."
-    _tools_pkg_first dust dust du-dust || _tools_install_dust || failed+=(dust)
-
-    _show_step "Installing yazi..."
-    _tools_pkg_first yazi yazi yazi \
-        || _tools_install_from_github "sxyazi/yazi" "yazi" "${ARCH}-unknown-linux-musl\.zip" \
-        || failed+=(yazi)
-
-    _show_step "Installing starship..."
-    _tools_pkg_first starship starship starship || _tools_install_starship || failed+=(starship)
-
-    if [ ${#failed[@]} -gt 0 ]; then
-        print_warning "Could not install: ${failed[*]}"
-        return 1
+    # Packaged fzf before 0.48 (Ubuntu 22.04/24.04, Debian 12) has no
+    # --bash/--zsh shell integration; a current one in LOCAL_BIN takes precedence.
+    if ! fzf --bash &>/dev/null; then
+        local fzf_arch="amd64"
+        [ "$ARCH" = "aarch64" ] && fzf_arch="arm64"
+        _tools_github junegunn/fzf fzf "-linux_${fzf_arch}\.tar\.gz"
     fi
-    return 0
+
+    _tools_pkg_first eza eza eza \
+        || _tools_github eza-community/eza eza "eza_${ARCH}-unknown-linux-${eza_libc}\.tar\.gz"
+    _tools_pkg_first zoxide zoxide zoxide \
+        || _tools_github ajeetdsouza/zoxide zoxide "-${ARCH}-unknown-linux-musl\.tar\.gz"
+    _tools_pkg_first lazygit lazygit lazygit \
+        || _tools_github jesseduffield/lazygit lazygit "_linux_${goarch}\.tar\.gz"
+    _tools_pkg_first tldr tealdeer tealdeer \
+        || _tools_github tealdeer-rs/tealdeer tldr "tealdeer-linux-${ARCH}-musl"
+    _tools_pkg_first starship starship starship \
+        || _tools_install_starship
 }
 
-# Create Debian/Ubuntu symlinks for bat/fd naming differences
+# Debian/Ubuntu ship bat and fd as batcat and fdfind
 create_debian_symlinks() {
     if [ "$PKG_MGR" = "apt" ]; then
         [ -f /usr/bin/batcat ] && [ ! -e "$LOCAL_BIN/bat" ] && ln -sf /usr/bin/batcat "$LOCAL_BIN/bat"
@@ -377,11 +138,95 @@ create_debian_symlinks() {
     fi
 }
 
-# Install starship config symlink (points to shared location)
-# Returns 0 even on failure to prevent set -e from exiting the installer
+# Base packages plus every CLI tool, then a check that each one actually runs
+# from PATH. Returns non-zero, naming what's missing, if anything isn't there.
+install_shell_tools() {
+    mkdir -p "$LOCAL_BIN"
+    export PATH="$LOCAL_BIN:$PATH"
+
+    # Arch packages every tool; on Debian/Ubuntu the extras vary by release,
+    # so they go through install_all_tools' per-tool GitHub fallback instead.
+    local pkgs
+    case "$PKG_MGR" in
+        pacman) pkgs=(curl unzip tar git jq bat fzf ripgrep fd btop micro github-cli
+                      eza zoxide lazygit tealdeer starship) ;;
+        apt)    pkgs=(curl unzip tar git jq bat fzf ripgrep fd-find btop micro gh) ;;
+    esac
+
+    print_status "Installing packages..."
+    pkg_install "${pkgs[@]}"
+    create_debian_symlinks
+    install_all_tools
+
+    local tool
+    for tool in "${RETIRED_TOOLS[@]}"; do
+        if [ -f "$LOCAL_BIN/$tool" ]; then
+            rm -f "$LOCAL_BIN/$tool"
+            print_status "Removed $tool (no longer part of LiteBash)"
+        fi
+    done
+
+    local missing=() bin
+    for bin in curl unzip tar git jq bat rg fd btop micro gh "${LOCAL_TOOLS[@]}"; do
+        command -v "$bin" &>/dev/null || missing+=("$bin")
+    done
+    if [ ${#missing[@]} -gt 0 ]; then
+        print_warning "Missing after install: ${missing[*]}"
+        return 1
+    fi
+    print_success "All CLI tools installed"
+}
+
+# link_files <dest_dir> <src>... — symlink each source into dest_dir.
+# Non-zero if any link could not be created.
+link_files() {
+    local dest="$1" src rc=0
+    shift
+    mkdir -p "$dest"
+    for src in "$@"; do
+        safe_symlink "$src" "$dest/$(basename "$src")" || rc=1
+    done
+    return $rc
+}
+
+# setup_rc_file <rc_file> <name> <entry> <conflict_regex>
+# Makes <rc_file> source ~/.local/share/<entry> (e.g. litebash/litebash.sh).
+# If it loads a framework that would fight the bundle (oh-my-bash, bash-it,
+# distro configs), offers to replace it, keeping the original as
+# <rc_file>.pre-<bundle> — the uninstaller restores from there.
+setup_rc_file() {
+    local rc="$1" name="$2" entry="$3" conflicts="$4"
+    local line="[ -f ~/.local/share/$entry ] && source ~/.local/share/$entry"
+    local backup="$rc.pre-${entry%%/*}"
+    # shellcheck disable=SC2088  # display only
+    local rc_name="~/${rc##*/}"
+
+    if [[ -f "$rc" ]] && grep -qE "$conflicts" "$rc"; then
+        print_warning "$rc_name loads a config that conflicts with $name (framework or distro defaults)"
+        # Defaults to yes: declining appends $name to a config it fights with.
+        if confirm "Replace $rc_name? The original is kept as ${backup##*/}" y; then
+            # Never overwrite the first backup: it's the one uninstall restores
+            [[ -e "$backup" ]] && backup="$backup.$(date +%Y%m%d-%H%M%S)"
+            cp "$rc" "$backup"
+            printf 'export PATH="$HOME/.local/bin:$PATH"\n\n# %s\n%s\n' "$name" "$line" > "$rc"
+            print_success "Wrote a clean $rc_name (backup: ${backup##*/})"
+            return 0
+        fi
+        print_warning "Keeping $rc_name — $name is added to it, but expect conflicts"
+    fi
+
+    if grep -qF "$entry" "$rc" 2>/dev/null; then
+        print_status "$name already in $rc_name"
+        return 0
+    fi
+    printf '\n# %s\n%s\n' "$name" "$line" >> "$rc"
+    print_success "Added $name to $rc_name"
+}
+
+# Link the shared starship config
 install_starship_config() {
     mkdir -p "$HOME/.config"
-    safe_symlink "$SHARED_STARSHIP_TOML" "$HOME/.config/starship.toml" "starship.toml" || true
+    safe_symlink "$SHARED_STARSHIP_TOML" "$HOME/.config/starship.toml" "starship.toml"
 }
 
 # Uninstall all tools from ~/.local/bin + symlinks
@@ -402,24 +247,31 @@ uninstall_local_tools() {
     print_success "Removed tools from ~/.local/bin"
 }
 
-# Print system package removal instructions
+# Print the command that removes this bundle's system packages, listing only
+# those actually installed: apt aborts the whole removal on an unknown name.
+# Usage: print_pkg_removal_instructions [extra packages...]
 print_pkg_removal_instructions() {
-    local extra_pkgs="${1:-}"  # Optional extra packages (e.g. "zsh")
+    local candidates=() installed=() pkg cmd
     if command -v pacman &>/dev/null; then
-        print_status "To remove system packages, run:"
-        echo "  sudo pacman -Rs eza bat fzf ripgrep fd btop micro github-cli${extra_pkgs:+ $extra_pkgs}"
-    elif command -v apt &>/dev/null; then
-        print_status "To remove system packages, run:"
-        echo "  sudo apt remove eza bat fzf ripgrep fd-find btop micro gh${extra_pkgs:+ $extra_pkgs}"
+        candidates=(eza bat fzf ripgrep fd btop micro github-cli zoxide lazygit tealdeer starship "$@")
+        for pkg in "${candidates[@]}"; do
+            pacman -Qq "$pkg" &>/dev/null && installed+=("$pkg")
+        done
+        cmd="sudo pacman -Rs"
+    elif command -v dpkg-query &>/dev/null; then
+        candidates=(eza bat fzf ripgrep fd-find btop micro gh zoxide lazygit tealdeer starship "$@")
+        for pkg in "${candidates[@]}"; do
+            dpkg-query -W -f='${Status}' "$pkg" 2>/dev/null | grep -q "install ok installed" && installed+=("$pkg")
+        done
+        cmd="sudo apt remove"
     fi
+    [ ${#installed[@]} -gt 0 ] || return 0
+    print_status "To remove the system packages, run:"
+    echo "  $cmd ${installed[*]}"
 }
 
 # Remove starship config only if it points to our shared config
-# Skip removal if the sibling bundle (litebash or litezsh) is still installed
 uninstall_starship_config() {
-    [ -d "$HOME/.local/share/litebash" ] && return 0
-    [ -d "$HOME/.local/share/litezsh" ] && return 0
-
     if [ -L "$HOME/.config/starship.toml" ]; then
         local target
         target=$(readlink -f "$HOME/.config/starship.toml" 2>/dev/null)

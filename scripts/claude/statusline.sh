@@ -65,10 +65,10 @@ if git -C "$current_dir" rev-parse --git-dir &>/dev/null; then
         total_changes=$((changed + staged))
     fi
 
-    upstream=$(git -C "$current_dir" rev-parse --abbrev-ref @{upstream} 2>/dev/null)
+    upstream=$(git -C "$current_dir" rev-parse --abbrev-ref '@{upstream}' 2>/dev/null)
     if [ -n "$upstream" ]; then
-        ahead=$(git -C "$current_dir" rev-list --count @{upstream}..HEAD 2>/dev/null || echo "0")
-        behind=$(git -C "$current_dir" rev-list --count HEAD..@{upstream} 2>/dev/null || echo "0")
+        ahead=$(git -C "$current_dir" rev-list --count '@{upstream}'..HEAD 2>/dev/null || echo "0")
+        behind=$(git -C "$current_dir" rev-list --count HEAD..'@{upstream}' 2>/dev/null || echo "0")
     fi
 fi
 

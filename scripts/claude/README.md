@@ -1,6 +1,6 @@
 # Claude Code Setup
 
-Personal Claude Code config: preferences, custom statusline, and document skills.
+Personal Claude Code config: custom statusline and a shell alias.
 
 Part of [mypctools](https://github.com/reisset/mypctools) - run from the main TUI or directly:
 
@@ -12,7 +12,7 @@ Then restart your shell to get the `cdsp` alias.
 
 ## What Gets Installed
 
-- `~/.claude/CLAUDE.md` - Global preferences
 - `~/.claude/statusline.sh` - Custom status bar (model, context %, git branch)
-- `~/.claude/skills/` - Document handling skills (pdf, docx, xlsx, pptx, bloat-remover)
 - `cdsp` alias - Shortcut for `claude --dangerously-skip-permissions`
+
+Older versions also copied document skills into `~/.claude/skills/`. Claude Code now ships official equivalents, so the installer removes them.

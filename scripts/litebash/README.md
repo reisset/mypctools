@@ -5,7 +5,7 @@ Speed-focused bash environment for Linux power users.
 ## Philosophy
 
 - **Speed over features** — git_status disabled in prompt, no language version scanning
-- **Modern tools as defaults** — `ls` is eza, `cat` is bat, `grep` is ripgrep
+- **Modern tools as defaults** — `ls` is eza, `cat` is bat (`rg` and `fd` keep their own names)
 
 ## What's Included
 
@@ -14,19 +14,15 @@ Speed-focused bash environment for Linux power users.
 |------|----------|-------------|
 | eza | ls | Modern ls with icons |
 | bat | cat | Syntax highlighting |
-| ripgrep | grep | Fast search |
-| fd | find | Fast file finder |
+| ripgrep | — | Fast search (`rg`) |
+| fd | — | Fast file finder |
 | fzf | — | Fuzzy finder |
 | zoxide | cd | Smart directory jumping |
 | btop | top | System monitor |
 | lazygit | — | Git TUI |
 | micro | vim/nano | Easy terminal editor |
-| yazi | — | File manager |
 | starship | — | Fast, minimal prompt |
 | tealdeer | man | tldr pages |
-| glow | — | Markdown renderer |
-| dysk | — | Disk usage (filesystem info) |
-| dust | — | Disk usage (directory sizes) |
 | gh | — | GitHub CLI |
 
 ## Installation

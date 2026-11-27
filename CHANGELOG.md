@@ -4,9 +4,39 @@ All notable changes to mypctools.
 
 ---
 
-## [Unreleased]
+## 2026-11-27 — Bash launcher
+
+No more version numbers: pushing to main is the release, and `mypctools update` picks it up.
+
+### Changed
+- **The Go TUI is replaced by a ~300-line bash launcher that lives in the repo.** A compiled binary can't update through git, so every TUI change needed a tag, a GitHub release, checksums and a self-updater, and the in-app "Pull Updates" only ever refreshed the scripts: the binary stayed old until you ran a separate `mypctools update` or re-ran the installer. The launcher updates with the repo, so `mypctools update` (or `u` in the menu) now updates everything. Same commands: the menu, `install`/`uninstall <bundle>...`, `list`, `update`. Update also reports AutoSync bundles that fail to re-sync, which the TUI hid. **Existing machines: re-run the one-line installer once** to swap the binary for the launcher.
+- `install.sh` no longer downloads or verifies a binary (no arch check, release lookup or `sha256sum` dependency); it clones the repo and links the launcher.
+- **Package installs are batched, and their errors visible.** `pkg_install` (lib/distro-detect.sh) installs in one transaction instead of up to 21 separate pacman/apt runs, and falls back to one package at a time when the batch fails: one unknown name fails a whole apt run, and on Ubuntu 22.04/24.04 and Debian 12 a combined install with one missing package installed nothing. stderr is no longer discarded, so a failure shows its reason. Every installer now goes through it.
+- **litebash's installer logic lives in lib/tools-install.sh** (`install_shell_tools`, `link_files`, `setup_rc_file`). litebash now asks before replacing a conflicting `.bashrc` (headless runs still default to yes), and a second replacement no longer overwrites the original backup that uninstall restores.
+- **GitHub release lookups share one helper** (lib/github.sh) with retries and `GITHUB_TOKEN` support. Asset patterns are anchored at the end of the file name, since some projects publish `.sbom.json` files beside their tarballs that the old pattern could match. The old rate-limit check could never fire, because `curl -f` discards the 403 body.
+- GitHub-installed binaries are run once (`--version`) before being kept, so a build that can't run on this system fails at install instead of at first use.
+- **CI lint workflow**: `bash -n` and ShellCheck (warning level) on every push to main, the only gate before a change reaches every machine.
+
+### Removed
+- **LiteZsh.** Bash is the default shell on Debian, Ubuntu and Arch, and bash plus fzf, zoxide and starship covers what zsh added. Installing LiteBash clears LiteZsh's leftovers and switches the login shell back to bash.
+- **Screensaver bundle** (hypridle + tte), never used.
+- **glow, dysk, dust and yazi** from LiteBash: niche, and each needed a GitHub download on most Debian/Ubuntu releases. glow only rendered the `tools` cheat sheet, which bat now does. LiteBash deletes the copies it put in `~/.local/bin`.
+- **Bundled Claude Code skills** (`bloat-remover`, `docx-expert`, `pdf-expert`, `pptx-expert`, `xlsx-expert`, `writing-clearly-and-concisely`). Claude Code now ships official equivalents, so the copies were redundant. The claude bundle is AutoSync, so its installer now deletes those six names from `~/.claude/skills` on the next sync; other skills in that directory are left alone.
+- **`grep` → `rg` and `find` → `fd` aliases.** The flags differ, so habit produced wrong output rather than an error: `grep -r pat .` ran rg's `-r` (`--replace`), and `grep -E` ran rg's `--encoding`. `rg` and `fd` remain available under their own names.
 
 ### Fixed
+- **Arch installs did a partial upgrade.** litebash ran `pacman -Sy` and then `pacman -S`, which Arch does not support: it can upgrade a shared library underneath installed packages that still expect the old one. Arch installs now use the current database and suggest `pacman -Syu` if a download fails.
+- **fzf key bindings (Ctrl-R, Ctrl-T, Alt-C) never loaded on Ubuntu 22.04/24.04 or Debian 12**, whose fzf (0.29, 0.44, 0.38) predates `--bash`. The fallback called `fzf --completion --key-bindings`, which aren't fzf options, and Debian's own fallback scripts live in `/usr/share/doc`, which minimized Ubuntu installs strip. LiteBash now installs a current fzf into `~/.local/bin` when the packaged one is too old, and `litebash.sh` just runs `fzf --bash`.
+- **apt failed instantly on a freshly booted Ubuntu**, where unattended-upgrades holds the dpkg lock for minutes. Installs now wait up to 5 minutes (`DPkg::Lock::Timeout`), and the index refresh retries on its own, since that option does not cover `apt-get update`.
+- **eza is not packaged on Debian 12 or Ubuntu 22.04**, so `ls`/`ll`/`lt` were "command not found" and every `cd` printed an eza error. eza now falls back to its GitHub release, and each replacement alias, plus the listing after `cd`, is skipped when its tool is missing.
+- **Installers reported success after failures.** A failed base package (eza, bat, fzf…) only printed a warning, and the run still ended "Installation complete!" with exit 0; kitty and alacritty printed "Installed" even when the package install failed. litebash now checks that every tool exists at the end, and all of these exit non-zero, naming what's missing.
+- **Unattended apt runs could stop at a dialog**: debconf, or needrestart's "restart services?" prompt on Ubuntu Server, which the CLI would block on since it has a real terminal. apt now runs with `DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=l`.
+- **alacritty below 0.13 silently ignores `alacritty.toml`**, and Debian 12 and Raspberry Pi OS bookworm ship 0.11. The installer now warns about it.
+- **The Nerd Font install could stop at a prompt**: `unzip` without `-o` asked about overwriting README/LICENSE files already in `~/.local/share/fonts`, and the terminal bundles never installed `unzip`. The font now comes from the `.tar.xz` release, `.ttf` files only, into its own directory.
+- **`cd` could swallow piped input.** Current eza reads file names from a piped stdin when given no path, so the listing after every `cd` ate the input of loops like `… | while read d; do cd "$d"; done`. It now passes `.` explicitly.
+- fastfetch's `.deb` fallback installs through apt-get instead of `dpkg -i`, so dependencies resolve.
+- The uninstallers' "remove system packages" command lists only packages that are actually installed; apt aborts the whole command on a single unknown name.
+- `litebash.sh`'s header linked to an unrelated GitHub repository.
 - **Spicetify never applied on a fresh install, yet reported success.** 0.38.0's narrowing from `a+wr` to `g+w` assumed the user was in the Spotify directory's group, but packages ship it `root:root`, so `g+w` granted nothing and `spicetify apply` failed on write. With no exit-code checks the installer still printed "Theme applied!" and exited 0, so the TUI logged it as completed. The installer now hands the directory's group to the user before adding group-write, verifies it is actually writable, and exits non-zero when any step fails. The uninstaller restores the `root` group.
 - **Spicetify backup check looked in the wrong place.** spicetify 2.x keeps backups under `~/.local/state/spicetify`, so the `~/.config/spicetify/Backup` check never matched. The installer now backs up only when Spotify is unpatched (`Apps/xpui.spa` present), since spicetify refuses to back up an already-patched install.
 - The vendor spicetify installer no longer leaves `install.log` in the working directory.

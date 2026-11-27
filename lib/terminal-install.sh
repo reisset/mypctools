@@ -1,20 +1,36 @@
 #!/usr/bin/env bash
 # Shared functions for terminal emulator installers
-# v1.0.0
 
 FONT_DIR="$HOME/.local/share/fonts"
 
 _TERMINAL_INSTALL_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$_TERMINAL_INSTALL_DIR/print.sh"
-
 source "$_TERMINAL_INSTALL_DIR/symlink.sh"
-
 source "$_TERMINAL_INSTALL_DIR/distro-detect.sh"
+source "$_TERMINAL_INSTALL_DIR/github.sh"
 
-# Theme selection
-# Reads THEME_FILE var (set by caller) to persist/restore theme across AutoSync runs.
+# install_terminal <name> — installs the terminal's package if it's missing.
+# The package and binary share a name on both Arch and Debian/Ubuntu.
+install_terminal() {
+    local name="$1"
+    if command -v "$name" &>/dev/null; then
+        print_success "$name already installed"
+        return 0
+    fi
+
+    print_status "Installing $name..."
+    pkg_install "$name"
+    if ! command -v "$name" &>/dev/null; then
+        print_error "Failed to install $name"
+        return 1
+    fi
+    print_success "Installed $name"
+}
+
+# select_theme <theme_file> — sets THEME. The choice is saved to <theme_file>
+# so headless AutoSync re-runs keep it.
 select_theme() {
-    local theme_file="${THEME_FILE:-}"
+    local theme_file="$1"
 
     if is_noninteractive; then
         # Headless (AutoSync or CLI): restore persisted theme or use default
@@ -60,46 +76,42 @@ select_theme() {
 
 # Install Ubuntu Mono Nerd Font
 install_font() {
-    if fc-list | grep -qi "ubuntumono.*nerd"; then
+    if fc-list 2>/dev/null | grep -qi "ubuntumono.*nerd"; then
         print_success "UbuntuMono Nerd Font already installed"
         return 0
     fi
 
     print_status "Installing UbuntuMono Nerd Font..."
 
-    # On Arch-based systems, prefer the packaged version
+    # Arch packages it; Debian/Ubuntu don't
     if [ "$PKG_MGR" = "pacman" ]; then
-        if $PKG_INSTALL ttf-ubuntu-mono-nerd 2>/dev/null; then
+        if pkg_install ttf-ubuntu-mono-nerd; then
             print_success "Installed UbuntuMono Nerd Font via pacman"
             return 0
         fi
         print_warning "pacman install failed, falling back to GitHub download..."
     fi
 
-    mkdir -p "$FONT_DIR"
+    # Minimal Debian installs can lack xz (to unpack the archive) and fontconfig
+    if [ "$PKG_MGR" = "apt" ] && ! { command -v xz && command -v fc-cache; } &>/dev/null; then
+        pkg_install xz-utils fontconfig
+    fi
 
-    local api_url="https://api.github.com/repos/ryanoasis/nerd-fonts/releases/latest"
-    local download_url
-    download_url=$(curl -fsSL "$api_url" 2>/dev/null | grep -oP '"browser_download_url":\s*"\K[^"]*UbuntuMono\.zip[^"]*' | head -1)
-
-    if [ -z "$download_url" ]; then
-        print_warning "Could not find UbuntuMono font download URL"
+    local url
+    if ! url=$(github_asset_url ryanoasis/nerd-fonts 'UbuntuMono\.tar\.xz'); then
         print_warning "Please install a Nerd Font manually (e.g. ttf-ubuntu-mono-nerd on Arch)"
         return 1
     fi
 
-    local tmp_dir
+    # Its own directory, and only the .ttf files: the archive also carries
+    # README/LICENSE files that would collide with other fonts' copies.
+    local dest="$FONT_DIR/UbuntuMonoNerd" tmp_dir rc
     tmp_dir=$(mktemp -d)
-
-    (
-        cd "$tmp_dir" || exit 1
-        print_status "Downloading font..."
-        curl -fsSL -o "UbuntuMono.zip" "$download_url" || exit 1
-        print_status "Extracting font..."
-        unzip -q "UbuntuMono.zip" -d "$FONT_DIR"
-    )
-    local rc=$?
-
+    mkdir -p "$dest"
+    print_status "Downloading font..."
+    curl -fsSL -o "$tmp_dir/font.tar.xz" "$url" \
+        && tar xJf "$tmp_dir/font.tar.xz" -C "$dest" --wildcards '*.ttf'
+    rc=$?
     rm -rf "$tmp_dir"
 
     if [[ $rc -ne 0 ]]; then
@@ -107,9 +119,7 @@ install_font() {
         return 1
     fi
 
-    print_status "Updating font cache..."
-    fc-cache -fv >/dev/null 2>&1
-
+    fc-cache -f "$dest" >/dev/null 2>&1
     print_success "Installed UbuntuMono Nerd Font"
 }
 

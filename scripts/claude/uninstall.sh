@@ -1,44 +1,31 @@
-#!/bin/bash
+#!/usr/bin/env bash
 # Claude Code config uninstaller
-# v1.1 - Removed set -e for reliability
 
-SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
-
-# Colors
-GREEN='\033[0;32m'
-YELLOW='\033[1;33m'
-NC='\033[0m'
-
-log_info() { echo -e "${GREEN}[INFO]${NC} $1"; }
-log_warn() { echo -e "${YELLOW}[WARN]${NC} $1"; }
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+source "$SCRIPT_DIR/../../lib/print.sh"
 
 echo "Uninstalling Claude Code config..."
 echo ""
 
 # Check if anything is installed
 if [ ! -d "$HOME/.claude" ]; then
-    log_warn "~/.claude directory not found. Nothing to uninstall."
+    print_warning "$HOME/.claude not found. Nothing to uninstall."
     exit 0
 fi
 
-# Remove skills
-if [ -d "$HOME/.claude/skills" ]; then
-    # Only remove skills that came from this repo
-    for skill in "$SCRIPT_DIR/skills"/*/; do
-        [ -d "$skill" ] || continue
-        skill_name=$(basename "$skill")
-        if [ -d "$HOME/.claude/skills/$skill_name" ]; then
-            rm -rf "$HOME/.claude/skills/$skill_name"
-            log_info "Removed skill: $skill_name"
-        fi
-    done
-fi
+# Remove skills older versions of this bundle copied in
+for skill_name in bloat-remover docx-expert pdf-expert pptx-expert writing-clearly-and-concisely xlsx-expert; do
+    if [ -e "$HOME/.claude/skills/$skill_name" ]; then
+        rm -rf "$HOME/.claude/skills/$skill_name"
+        print_success "Removed skill: $skill_name"
+    fi
+done
 
 
 # Remove statusline.sh
 if [ -f "$HOME/.claude/statusline.sh" ]; then
     rm "$HOME/.claude/statusline.sh"
-    log_info "Removed statusline.sh"
+    print_success "Removed statusline.sh"
 fi
 
 # Remove statusLine from settings.json
@@ -47,7 +34,7 @@ if [ -f "$SETTINGS_FILE" ] && command -v jq &>/dev/null; then
     if jq -e '.statusLine' "$SETTINGS_FILE" &>/dev/null; then
         tmp=$(mktemp)
         jq 'del(.statusLine)' "$SETTINGS_FILE" > "$tmp" && mv "$tmp" "$SETTINGS_FILE"
-        log_info "Removed statusLine from settings.json"
+        print_success "Removed statusLine from settings.json"
     fi
 fi
 
@@ -62,7 +49,7 @@ remove_alias_from_rc() {
         # Remove alias line and comment
         sed -i '/# Claude Code shortcut/d' "$rc_file"
         sed -i "/$pattern/d" "$rc_file"
-        log_info "Removed cdsp alias from $rc_file"
+        print_success "Removed cdsp alias from $rc_file"
         return 0
     fi
     return 1
@@ -74,5 +61,5 @@ remove_alias_from_rc "$HOME/.zshrc" "alias cdsp=" || true
 remove_alias_from_rc "$HOME/.config/fish/config.fish" "alias cdsp " || true
 
 echo ""
-log_info "Uninstall complete!"
-log_warn "Restart your shell to apply changes."
+print_success "Uninstall complete!"
+print_warning "Restart your shell to apply changes."
