@@ -1,29 +1,10 @@
 #!/usr/bin/env bash
-# Fastfetch Config Installer
+# Fastfetch: package and config
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-source "$SCRIPT_DIR/../../lib/terminal-install.sh"
-
-# Install fastfetch
-install_fastfetch() {
-    if command -v fastfetch &>/dev/null; then
-        print_success "fastfetch already installed"
-        return 0
-    fi
-
-    print_status "Installing fastfetch..."
-    case "$PKG_MGR" in
-        pacman) pkg_install fastfetch ;;
-        apt)    pkg_install fastfetch &>/dev/null || install_fastfetch_deb ;;
-    esac
-
-    if command -v fastfetch &>/dev/null; then
-        print_success "Installed fastfetch"
-    else
-        print_error "Failed to install fastfetch"
-        return 1
-    fi
-}
+source "$SCRIPT_DIR/../../lib/distro-detect.sh"
+source "$SCRIPT_DIR/../../lib/symlink.sh"
+source "$SCRIPT_DIR/../../lib/github.sh"
 
 # Only Debian 13+ packages fastfetch: install the .deb from its GitHub releases
 install_fastfetch_deb() {
@@ -44,24 +25,18 @@ install_fastfetch_deb() {
     return $rc
 }
 
-# Link config
-create_config() {
-    local config_dir="$HOME/.config/fastfetch"
-    mkdir -p "$config_dir"
+if command -v fastfetch &>/dev/null; then
+    print_success "fastfetch already installed"
+else
+    print_status "Installing fastfetch..."
+    case "$PKG_MGR" in
+        pacman) pkg_install fastfetch ;;
+        apt)    pkg_install fastfetch &>/dev/null || install_fastfetch_deb ;;
+    esac
+    command -v fastfetch &>/dev/null || { print_error "Failed to install fastfetch"; exit 1; }
+fi
 
-    print_status "Linking fastfetch config..."
-    safe_symlink "$SCRIPT_DIR/config.jsonc" "$config_dir/config.jsonc" "config.jsonc"
-}
+safe_symlink "$SCRIPT_DIR/config.jsonc" "$HOME/.config/fastfetch/config.jsonc" "config.jsonc" || exit 1
 
-# Main
-main() {
-    install_fastfetch || { echo ""; return 1; }
-    create_config
-
-    echo ""
-    print_success "Installation complete!"
-    echo ""
-    echo "Run 'fastfetch' to see the result."
-}
-
-main "$@"
+echo ""
+print_success "Installation complete! Run 'fastfetch' to see it."

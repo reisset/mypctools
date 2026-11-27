@@ -1,77 +1,45 @@
 #!/usr/bin/env bash
-# Claude Code config installer
-# v1.7 - Removed set -e for reliability
+# Claude Code: statusline and the cdsp alias
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-source "$SCRIPT_DIR/../../lib/print.sh"
 source "$SCRIPT_DIR/../../lib/distro-detect.sh"
 
-# jq drives the settings.json merge below and statusline.sh at runtime.
+# jq merges settings.json below, and statusline.sh needs it at runtime
 if ! command -v jq &>/dev/null; then
-    print_status "Installing jq..."
     pkg_install jq
     command -v jq &>/dev/null || { print_error "jq is required but could not be installed"; exit 1; }
 fi
 
-echo "Installing Claude Code config..."
+mkdir -p "$HOME/.claude"
 
-mkdir -p ~/.claude
-
-# Skills this bundle used to copy in; Claude Code now ships official equivalents.
-for skill_name in bloat-remover docx-expert pdf-expert pptx-expert writing-clearly-and-concisely xlsx-expert; do
-    if [ -e ~/.claude/skills/"$skill_name" ]; then
-        rm -rf ~/.claude/skills/"$skill_name"
-        echo "  Removed legacy skill: $skill_name"
+# Skills older versions copied in; Claude Code now ships official equivalents
+for skill in bloat-remover docx-expert pdf-expert pptx-expert writing-clearly-and-concisely xlsx-expert; do
+    if [[ -e "$HOME/.claude/skills/$skill" ]]; then
+        rm -rf "$HOME/.claude/skills/$skill"
+        print_status "Removed legacy skill: $skill"
     fi
 done
 
-# Copy statusline script
-if [ -f "$SCRIPT_DIR/statusline.sh" ]; then
-    cp "$SCRIPT_DIR/statusline.sh" ~/.claude/statusline.sh
-    chmod +x ~/.claude/statusline.sh
-    echo "  Installed statusline.sh"
+install -m 755 "$SCRIPT_DIR/statusline.sh" "$HOME/.claude/statusline.sh"
 
-    # Update settings.json with statusLine config
-    SETTINGS_FILE=~/.claude/settings.json
-    if [ -f "$SETTINGS_FILE" ]; then
-        # Merge statusLine into existing settings
-        tmp=$(mktemp)
-        jq '. + {"statusLine": {"type": "command", "command": "~/.claude/statusline.sh", "padding": 0}}' "$SETTINGS_FILE" > "$tmp" && mv "$tmp" "$SETTINGS_FILE"
-    else
-        # Create new settings file
-        echo '{"statusLine": {"type": "command", "command": "~/.claude/statusline.sh", "padding": 0}}' > "$SETTINGS_FILE"
-    fi
-    echo "  Configured statusLine in settings.json"
+# Write through cat rather than mv, so the file keeps its permissions (and
+# stays a symlink, if it is one)
+settings="$HOME/.claude/settings.json"
+[[ -s "$settings" ]] || echo '{}' > "$settings"
+tmp=$(mktemp)
+if ! jq '.statusLine = {"type": "command", "command": "~/.claude/statusline.sh", "padding": 0}' "$settings" > "$tmp"; then
+    rm -f "$tmp"
+    print_error "Could not update $settings (is it valid JSON?)"
+    exit 1
 fi
+cat "$tmp" > "$settings"
+rm -f "$tmp"
+print_success "Installed the statusline"
 
-# Add cdsp alias to all shell rc files (so switching shells doesn't lose the alias)
-add_alias_if_missing() {
-    local rc_file="$1"
-    local alias_line="$2"
-    local grep_pattern="$3"
-
-    [[ ! -f "$rc_file" ]] && return
-    if ! grep -q "$grep_pattern" "$rc_file" 2>/dev/null; then
-        echo "" >> "$rc_file"
-        echo "# Claude Code shortcut" >> "$rc_file"
-        echo "$alias_line" >> "$rc_file"
-        echo "  Added cdsp alias to $rc_file"
-    else
-        echo "  cdsp alias already exists in $rc_file"
-    fi
-}
-
-# Bash
-add_alias_if_missing ~/.bashrc "alias cdsp='claude --dangerously-skip-permissions'" "alias cdsp="
-
-# Zsh
-add_alias_if_missing ~/.zshrc "alias cdsp='claude --dangerously-skip-permissions'" "alias cdsp="
-
-# Fish (create config if fish dir exists but config doesn't)
-if [[ -d ~/.config/fish ]]; then
-    [[ ! -f ~/.config/fish/config.fish ]] && touch ~/.config/fish/config.fish
-    add_alias_if_missing ~/.config/fish/config.fish "alias cdsp 'claude --dangerously-skip-permissions'" "alias cdsp "
+if ! grep -q "alias cdsp=" "$HOME/.bashrc" 2>/dev/null; then
+    printf "\n# Claude Code shortcut\nalias cdsp='claude --dangerously-skip-permissions'\n" >> "$HOME/.bashrc"
+    print_success "Added the cdsp alias to ~/.bashrc"
 fi
 
 echo ""
-echo "Done! Restart your shell and Claude Code to apply changes."
+print_success "Done. Restart your shell and Claude Code."

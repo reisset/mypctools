@@ -1,98 +1,65 @@
-#!/bin/bash
-# Claude Code statusline
-# Git status • Context usage • Session timer
+#!/usr/bin/env bash
+# Claude Code statusline: model, context use, session time, effort, git, directory
 
-# Fallback if jq not available
-if ! command -v jq &>/dev/null; then
-    printf "statusline requires jq"
-    exit 0
-fi
+command -v jq &>/dev/null || { printf "statusline requires jq"; exit 0; }
 
-# Read JSON from stdin
+# One jq call. \x1f separates the fields because, unlike a tab, read keeps
+# the empty ones.
 input=$(cat)
+IFS=$'\x1f' read -r model current_dir session_id used_pct effort < <(
+    jq -r '[.model.display_name // "Claude", .workspace.current_dir // "~",
+            .session_id // "", .context_window.used_percentage // "",
+            .effort.level // ""] | map(tostring) | join("\u001f")' <<<"$input")
 
-# Extract data
-model=$(echo "$input" | jq -r '.model.display_name // "Claude"')
-current_dir=$(echo "$input" | jq -r '.workspace.current_dir // "~"')
-session_id=$(echo "$input" | jq -r '.session_id // ""')
-
-# Context usage — use the pre-calculated used_percentage field directly
-used_pct=$(echo "$input" | jq -r '.context_window.used_percentage // empty')
-
-# Shorten home directory for display
 dir="${current_dir/#$HOME/\~}"
 
-# Session duration
-if [ -n "$session_id" ]; then
-    session_file="/tmp/claude_session_${session_id}_start"
-    current_time=$(date +%s)
-    if [ ! -f "$session_file" ]; then
-        echo "$current_time" > "$session_file"
-        duration="0m"
+# Session duration, from a start time stamped on the first call
+duration="0m"
+if [[ -n "$session_id" ]]; then
+    start_file="/tmp/claude_session_${session_id}_start"
+    now=$(date +%s)
+    [[ -f "$start_file" ]] || echo "$now" > "$start_file"
+    minutes=$(( (now - $(<"$start_file")) / 60 ))
+    if (( minutes >= 60 )); then
+        duration="$((minutes / 60))h$((minutes % 60))m"
     else
-        start_time=$(cat "$session_file")
-        elapsed=$((current_time - start_time))
-        minutes=$((elapsed / 60))
-        if [ "$minutes" -ge 60 ]; then
-            hours=$((minutes / 60))
-            mins=$((minutes % 60))
-            duration="${hours}h${mins}m"
-        else
-            duration="${minutes}m"
-        fi
+        duration="${minutes}m"
     fi
-else
-    duration="0m"
 fi
 
-# Git status
+# Git: branch, changed tracked files, ahead/behind, all from one call
 export GIT_OPTIONAL_LOCKS=0
-git_branch=""
-git_dirty=false
-total_changes=0
-ahead=0
-behind=0
-
-if git -C "$current_dir" rev-parse --git-dir &>/dev/null; then
-    git_branch=$(git -C "$current_dir" branch --show-current 2>/dev/null)
-    [ -z "$git_branch" ] && git_branch="detached"
-
-    if ! git -C "$current_dir" diff --quiet 2>/dev/null || \
-       ! git -C "$current_dir" diff --cached --quiet 2>/dev/null; then
-        git_dirty=true
-        changed=$(git -C "$current_dir" diff --name-only 2>/dev/null | wc -l)
-        staged=$(git -C "$current_dir" diff --cached --name-only 2>/dev/null | wc -l)
-        total_changes=$((changed + staged))
-    fi
-
-    upstream=$(git -C "$current_dir" rev-parse --abbrev-ref '@{upstream}' 2>/dev/null)
-    if [ -n "$upstream" ]; then
-        ahead=$(git -C "$current_dir" rev-list --count '@{upstream}'..HEAD 2>/dev/null || echo "0")
-        behind=$(git -C "$current_dir" rev-list --count HEAD..'@{upstream}' 2>/dev/null || echo "0")
-    fi
+git_branch="" changes=0 ahead=0 behind=0
+if status=$(git -C "$current_dir" status --porcelain=v2 --branch --untracked-files=no 2>/dev/null); then
+    while IFS= read -r line; do
+        case "$line" in
+            "# branch.head "*) git_branch="${line#"# branch.head "}" ;;
+            "# branch.ab "*)   read -r _ _ ahead behind <<<"$line"; ahead="${ahead#+}"; behind="${behind#-}" ;;
+            "#"*) ;;
+            ?*) changes=$((changes + 1)) ;;
+        esac
+    done <<<"$status"
+    [[ "$git_branch" == "(detached)" ]] && git_branch="detached"
 fi
 
-# Colors (ANSI truecolor - matching Starship palette)
-GRAY='\033[38;2;120;124;153m'      # #787c99
-CYAN='\033[38;2;22;244;208m'       # #16f4d0
-LCYAN='\033[38;2;159;255;245m'     # #9ffff5
-ORANGE='\033[38;2;241;127;41m'     # #f17f29
-YELLOW='\033[38;2;237;246;125m'    # #edf67d
-RED='\033[38;2;206;66;87m'         # #ce4257
-GREEN='\033[38;2;42;195;125m'      # #2ac37d
-PURPLE='\033[38;2;187;154;247m'    # #bb9af7
+# Truecolor, matching the Starship palette
+GRAY='\033[38;2;120;124;153m'
+CYAN='\033[38;2;22;244;208m'
+LCYAN='\033[38;2;159;255;245m'
+ORANGE='\033[38;2;241;127;41m'
+YELLOW='\033[38;2;237;246;125m'
+RED='\033[38;2;206;66;87m'
+GREEN='\033[38;2;42;195;125m'
+PURPLE='\033[38;2;187;154;247m'
 RESET='\033[0m'
+SEP=" ${GRAY}│${RESET} "
 
-# Context color based on used percentage
-# Green <50%, yellow <70%, red >=70%
-if [ -n "$used_pct" ]; then
-    used_int=$(awk -v pct="$used_pct" 'BEGIN {printf "%.0f", pct}')
-    if [ "$used_int" -ge 70 ]; then
-        CTX_COLOR="$RED"
-    elif [ "$used_int" -ge 50 ]; then
-        CTX_COLOR="$YELLOW"
-    else
-        CTX_COLOR="$GREEN"
+# Context: green below 50%, yellow below 70%, red from 70%
+if [[ -n "$used_pct" ]]; then
+    used_int="${used_pct%%.*}"
+    if (( used_int >= 70 )); then CTX_COLOR="$RED"
+    elif (( used_int >= 50 )); then CTX_COLOR="$YELLOW"
+    else CTX_COLOR="$GREEN"
     fi
     ctx_display="${used_int}%"
 else
@@ -100,48 +67,27 @@ else
     ctx_display="--"
 fi
 
-# Build output
-output="${GRAY}╭╴${RESET} "
+output="${GRAY}╭╴${RESET} ${PURPLE}◆ ${model}${RESET}${SEP}${CTX_COLOR}CTX ${ctx_display}${RESET}${SEP}${CYAN}⏱ ${duration}${RESET}"
 
-# Model
-output+="${PURPLE}◆ ${model}${RESET}"
-output+=" ${GRAY}│${RESET} "
+[[ -n "$effort" ]] && output+="${SEP}${YELLOW}⚡ ${effort}${RESET}"
 
-# Context usage
-output+="${CTX_COLOR}CTX ${ctx_display}${RESET}"
-output+=" ${GRAY}│${RESET} "
-
-# Session duration
-output+="${CYAN}⏱ ${duration}${RESET}"
-
-# Effort level (only show if available)
-effort=$(echo "$input" | jq -r '.effort.level // empty')
-if [ -n "$effort" ]; then
-    output+=" ${GRAY}│${RESET} "
-    output+="${YELLOW}⚡ ${effort}${RESET}"
-fi
-
-# Git status
-if [ -n "$git_branch" ]; then
-    output+=" ${GRAY}│${RESET} "
-    output+="${ORANGE}⎇ ${git_branch}"
-    if [ "$git_dirty" = true ]; then
-        output+=" ${RED}✗${total_changes}"
+if [[ -n "$git_branch" ]]; then
+    output+="${SEP}${ORANGE}⎇ ${git_branch}"
+    if (( changes > 0 )); then
+        output+=" ${RED}✗${changes}"
     else
         output+=" ${GREEN}✓"
     fi
     output+="${RESET}"
-    if [ "$ahead" -gt 0 ] || [ "$behind" -gt 0 ]; then
+    if (( ahead > 0 || behind > 0 )); then
         output+="${GRAY}("
-        [ "$ahead" -gt 0 ] && output+="${GREEN}↑${ahead}${RESET}"
-        [ "$ahead" -gt 0 ] && [ "$behind" -gt 0 ] && output+="${GRAY}/"
-        [ "$behind" -gt 0 ] && output+="${RED}↓${behind}${RESET}"
+        (( ahead > 0 )) && output+="${GREEN}↑${ahead}${RESET}"
+        (( ahead > 0 && behind > 0 )) && output+="${GRAY}/"
+        (( behind > 0 )) && output+="${RED}↓${behind}${RESET}"
         output+="${GRAY})${RESET}"
     fi
 fi
 
-# Directory
-output+=" ${GRAY}│${RESET} "
-output+="${LCYAN}📁 ${dir}${RESET}"
+output+="${SEP}${LCYAN}📁 ${dir}${RESET}"
 
 printf "%b" "$output"

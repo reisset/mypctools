@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# mypctools/lib/distro-detect.sh
 # Detects the distro family and provides the package install helpers.
-# Sets DISTRO_TYPE (arch|debian), DISTRO_NAME, PKG_MGR (pacman|apt), PKG_INSTALL.
+# Sets DISTRO_TYPE (arch|debian), PKG_MGR (pacman|apt) and PKG_INSTALL, and
+# loads lib/print.sh.
 
 _DISTRO_LIB_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$_DISTRO_LIB_DIR/print.sh"
@@ -60,7 +60,6 @@ detect_distro() {
             ;;
     esac
 
-    export DISTRO_TYPE DISTRO_NAME PKG_MGR PKG_INSTALL
 }
 
 # Refresh the package index, once per run. Debian only: on Arch, `pacman -Sy`

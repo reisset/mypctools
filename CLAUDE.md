@@ -22,20 +22,18 @@ mypctools/
 ├── scripts/                    # Script bundles with install/uninstall.sh each
 │   ├── shared/                 # starship.toml, aliases.sh, TOOLS.md
 │   ├── litebash/               # bash + modern CLI tools (shell config only)
-│   ├── alacritty/              # alacritty terminal config (X11 + Wayland)
-│   ├── kitty/                  # kitty terminal config (X11 + Wayland)
+│   ├── alacritty/, kitty/      # one-line wrappers around terminal_install, plus theme configs
 │   ├── fastfetch/              # Custom fastfetch config
-│   ├── gnome-ubuntu/           # Ubuntu GNOME defaults for Arch (uses paru)
+│   ├── gnome-ubuntu/           # Ubuntu GNOME defaults for Arch (paru); settings.sh holds every setting
 │   ├── claude/                 # Claude Code statusline + cdsp alias
 │   └── spicetify/              # Spotify theming
 ├── lib/                        # Bash libraries
-│   ├── print.sh                # Zero-dependency print functions (pure ANSI)
+│   ├── print.sh                # Output, confirm/simple_choose, init_sudo (pure bash)
 │   ├── distro-detect.sh        # Sets DISTRO_TYPE (arch|debian), PKG_MGR; pkg_install / pkg_refresh
-│   ├── tools-install.sh        # litebash tools, rc-file and symlink helpers
+│   ├── tools-install.sh        # LiteBash: CLI tools, rc file, login shell, uninstall helpers
+│   ├── terminal-install.sh     # terminal_install / terminal_uninstall for kitty and alacritty
 │   ├── github.sh               # github_asset_url(): release asset lookup with retries
-│   ├── shell-setup.sh          # set_default_shell
-│   ├── symlink.sh              # safe_symlink() with backup and idempotency
-│   └── terminal-install.sh     # Shared lib for terminal emulator installers
+│   └── symlink.sh              # safe_symlink(): idempotent, backs up what it replaces
 ├── .github/workflows/lint.yml  # bash -n + ShellCheck on every push to main
 ├── install.sh                  # curl|bash installer
 └── uninstall.sh
@@ -47,7 +45,9 @@ mypctools/
 
 **Installing packages**: always `pkg_install <pkg>...` (lib/distro-detect.sh), never `$PKG_INSTALL` or `sudo apt`/`pacman` directly. It batches into one transaction, falls back to one package at a time (one unknown name fails a whole apt run), refreshes the apt index once per run, and waits out the dpkg lock.
 
-**litebash tooling**: `lib/tools-install.sh` provides `install_shell_tools` (packages + CLI tools + a final check that each binary exists), `link_files` and `setup_rc_file`. The canonical `starship.toml` lives in `scripts/shared/prompt/`; aliases live in `scripts/shared/shell/aliases.sh`.
+**litebash tooling**: `lib/tools-install.sh` provides `install_shell_tools` (packages + CLI tools + a final check that each binary exists), `link_files`, `setup_rc_file` and `set_bash_login_shell`. The canonical `starship.toml` lives in `scripts/shared/prompt/`; aliases live in `scripts/shared/shell/aliases.sh`.
+
+**Terminal bundles**: `terminal_install <name> <config> [min version]` links `scripts/<name>/configs/<name>-<theme>.<ext>`. A new theme is one config file per terminal plus an entry in `THEMES` and `select_theme`.
 
 ## Distro Support
 
@@ -57,8 +57,9 @@ Targets **CachyOS** (primary Arch flavor) and **Debian/Ubuntu**. Fedora is inten
 
 - Simple bash over clever one-liners
 - Comments only where code isn't self-explanatory
-- On failure, return to menu — don't exit the entire app
+- Bundle scripts exit non-zero on failure; the launcher reports it and carries on
 - Use `lib/print.sh` for colored output in script installers
+- No version numbers or changelogs inside scripts: git and CHANGELOG.md hold the history
 
 ## Design Decisions
 
@@ -72,7 +73,7 @@ Targets **CachyOS** (primary Arch flavor) and **Debian/Ubuntu**. Fedora is inten
 
 **Never `pacman -Sy` on its own**: `-Sy` followed by `-S` is a partial upgrade, which Arch does not support and which can break installed packages when a shared library moves. Arch installs use the current database; if it's stale, `pkg_install` tells the user to run `pacman -Syu`. Debian refreshes with `apt-get update`, which is safe.
 
-**Runtime shell files change on every update**: `litebash.sh`, `aliases.sh` and `functions.sh` are symlinked into the runtime clone, so an edit reaches every machine at its next update, before any installer re-runs. Guard for tools that may be missing (`command -v`).
+**Runtime shell files change on every update**: `litebash.sh`, `aliases.sh` and `functions.sh` are symlinked into the runtime clone, so an edit reaches every machine at its next update, before any installer re-runs. Guard for tools that may be missing (`command -v`). The flip side: local edits to those files are wiped by `update`, so personal additions belong in `~/.bashrc`.
 
 **Headless is signalled explicitly, not inferred**: `is_noninteractive()` in `lib/print.sh` is true when `MYPCTOOLS_NONINTERACTIVE=1` **or** stdin is not a tty. Testing the tty alone is not enough — the CLI has a real terminal (so `sudo` can prompt) but must not ask questions. Every prompt goes through `confirm` or `simple_choose`, both of which take a default on EOF.
 

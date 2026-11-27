@@ -1,14 +1,8 @@
-# OS
-.DS_Store
-Thumbs.db
-
-# Editor
-*.swp
-*.swo
+# Editors
+*.sw?
 *~
 .vscode/
 .idea/
 
-# Logs
-*.log
-mypctools-prd.md
+# Local agent state
+.codewhale/

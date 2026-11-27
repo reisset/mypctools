@@ -1,25 +1,14 @@
 #!/usr/bin/env bash
-# Fastfetch Config Uninstaller
-# v1.0.0
-
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-source "$SCRIPT_DIR/../../lib/print.sh"
+source "$(dirname "${BASH_SOURCE[0]}")/../../lib/print.sh"
 
 CONFIG_FILE="$HOME/.config/fastfetch/config.jsonc"
 
 if [[ -L "$CONFIG_FILE" ]]; then
     rm "$CONFIG_FILE"
-    print_success "Removed config symlink"
+    print_success "Removed the fastfetch config"
 elif [[ -f "$CONFIG_FILE" ]]; then
-    print_warning "Config is not a symlink (may have been modified manually)"
-    if confirm "Remove anyway?" n; then
-        rm "$CONFIG_FILE"
-        print_success "Removed config file"
-    fi
-else
-    print_status "No config file found"
+    print_warning "The config is not our link (edited by hand?)"
+    confirm "Remove it anyway?" n && rm "$CONFIG_FILE" && print_success "Removed the fastfetch config"
 fi
-
-echo ""
-print_success "Uninstall complete"
-echo "fastfetch itself was not removed. Uninstall it via your package manager if desired."
+rmdir "$HOME/.config/fastfetch" 2>/dev/null
+echo "The fastfetch package is still installed."

@@ -1,6 +1,5 @@
-# Starship Config v2.0
-# Two-line prompt with OS icon + username
-# git_status DISABLED for performance
+# Starship prompt for LiteBash: two lines, OS icon + username.
+# git_status is off for speed.
 
 format = """
 [┌─](bold cyan) $os $username at $directory$git_branch${custom.docker}$python$cmd_duration

@@ -1,9 +1,6 @@
 #!/usr/bin/env bash
 # GitHub release lookup for installers that fall back to release assets.
-# Requires print_warning from lib/print.sh.
-
-[[ -n "$_GITHUB_SH_LOADED" ]] && return 0
-_GITHUB_SH_LOADED=1
+# Needs lib/print.sh.
 
 # github_asset_url <owner/repo> <regex>
 # Prints the download URL of the newest release's asset whose file name ends

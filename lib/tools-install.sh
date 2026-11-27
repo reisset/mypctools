@@ -1,9 +1,6 @@
 #!/usr/bin/env bash
-# mypctools/lib/tools-install.sh
-# Packages, CLI tools and shell-config helpers for litebash.
-#
-# Caller sets LOCAL_BIN. Installers also source lib/distro-detect.sh, which the
-# install functions here need; uninstallers only use the uninstall helpers.
+# Packages, CLI tools and shell-config helpers for LiteBash.
+# The caller sets LOCAL_BIN; the install functions also need lib/distro-detect.sh.
 
 _TOOLS_LIB_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SHARED_STARSHIP_TOML="$(readlink -f "$_TOOLS_LIB_DIR/../scripts/shared/prompt/starship.toml")"
@@ -89,7 +86,7 @@ _tools_github() {
     return $rc
 }
 
-# Install starship via its official script (see Design Decisions in CLAUDE.md)
+# Starship's own install script: there's no single release asset to match
 _tools_install_starship() {
     print_status "Installing starship..."
     if curl -fsSL https://starship.rs/install.sh | sh -s -- -y -b "$LOCAL_BIN"; then
@@ -111,7 +108,7 @@ install_all_tools() {
     [ "$ARCH" = "aarch64" ] && eza_libc="gnu"
 
     # Packaged fzf before 0.48 (Ubuntu 22.04/24.04, Debian 12) has no
-    # --bash/--zsh shell integration; a current one in LOCAL_BIN takes precedence.
+    # `fzf --bash` shell integration; a current one in LOCAL_BIN takes precedence.
     if ! fzf --bash &>/dev/null; then
         local fzf_arch="amd64"
         [ "$ARCH" = "aarch64" ] && fzf_arch="arm64"
@@ -223,16 +220,32 @@ setup_rc_file() {
     print_success "Added $name to $rc_name"
 }
 
-# Link the shared starship config
 install_starship_config() {
-    mkdir -p "$HOME/.config"
     safe_symlink "$SHARED_STARSHIP_TOML" "$HOME/.config/starship.toml" "starship.toml"
 }
 
-# Uninstall all tools from ~/.local/bin + symlinks
-uninstall_local_tools() {
-    print_status "Removing GitHub-installed tools from ~/.local/bin..."
+# Make bash the login shell (CachyOS defaults to fish)
+set_bash_login_shell() {
+    local bash_path current
+    bash_path=$(command -v bash)
+    current=$(getent passwd "$USER" | cut -d: -f7)
+    if [[ "${current##*/}" == "bash" ]]; then
+        print_success "bash is already the default shell"
+        return 0
+    fi
 
+    print_status "Setting bash as default shell..."
+    if sudo chsh -s "$bash_path" "$USER" && [[ "$(getent passwd "$USER" | cut -d: -f7)" == "$bash_path" ]]; then
+        print_success "Set bash as default shell"
+        return 0
+    fi
+    print_warning "Could not change the default shell. Run: chsh -s $bash_path"
+    return 1
+}
+
+# Remove what install_shell_tools put in ~/.local/bin
+uninstall_local_tools() {
+    local tool
     for tool in "${LOCAL_TOOLS[@]}"; do
         if [ -f "$LOCAL_BIN/$tool" ]; then
             rm -f "$LOCAL_BIN/$tool"
@@ -240,26 +253,24 @@ uninstall_local_tools() {
         fi
     done
 
-    # Remove Debian symlinks
+    # The Debian bat/fd symlinks
     [ -L "$LOCAL_BIN/bat" ] && rm -f "$LOCAL_BIN/bat"
     [ -L "$LOCAL_BIN/fd" ] && rm -f "$LOCAL_BIN/fd"
-
     print_success "Removed tools from ~/.local/bin"
 }
 
-# Print the command that removes this bundle's system packages, listing only
+# Print the command that removes LiteBash's system packages, listing only
 # those actually installed: apt aborts the whole removal on an unknown name.
-# Usage: print_pkg_removal_instructions [extra packages...]
 print_pkg_removal_instructions() {
     local candidates=() installed=() pkg cmd
     if command -v pacman &>/dev/null; then
-        candidates=(eza bat fzf ripgrep fd btop micro github-cli zoxide lazygit tealdeer starship "$@")
+        candidates=(eza bat fzf ripgrep fd btop micro github-cli zoxide lazygit tealdeer starship)
         for pkg in "${candidates[@]}"; do
             pacman -Qq "$pkg" &>/dev/null && installed+=("$pkg")
         done
         cmd="sudo pacman -Rs"
     elif command -v dpkg-query &>/dev/null; then
-        candidates=(eza bat fzf ripgrep fd-find btop micro gh zoxide lazygit tealdeer starship "$@")
+        candidates=(eza bat fzf ripgrep fd-find btop micro gh zoxide lazygit tealdeer starship)
         for pkg in "${candidates[@]}"; do
             dpkg-query -W -f='${Status}' "$pkg" 2>/dev/null | grep -q "install ok installed" && installed+=("$pkg")
         done
@@ -270,20 +281,11 @@ print_pkg_removal_instructions() {
     echo "  $cmd ${installed[*]}"
 }
 
-# Remove starship config only if it points to our shared config
+# Remove starship.toml only if it is still our link
 uninstall_starship_config() {
-    if [ -L "$HOME/.config/starship.toml" ]; then
-        local target
-        target=$(readlink -f "$HOME/.config/starship.toml" 2>/dev/null)
-        local shared_resolved
-        shared_resolved=$(readlink -f "$SHARED_STARSHIP_TOML" 2>/dev/null)
-        if [[ "$target" == "$shared_resolved" ]]; then
-            rm -f "$HOME/.config/starship.toml"
-            print_success "Removed starship.toml"
-        else
-            print_status "starship.toml points elsewhere, leaving in place"
-        fi
-    elif [ -f "$HOME/.config/starship.toml" ]; then
-        print_status "starship.toml is a regular file (not managed by us), leaving in place"
+    local cfg="$HOME/.config/starship.toml"
+    if [[ -L "$cfg" && "$(readlink -f "$cfg")" == "$SHARED_STARSHIP_TOML" ]]; then
+        rm -f "$cfg"
+        print_success "Removed starship.toml"
     fi
 }

@@ -21,12 +21,6 @@ info() { echo -e "${BLUE}[*]${NC} $1"; }
 success() { echo -e "${GREEN}[✓]${NC} $1"; }
 error() { echo -e "${RED}[✗]${NC} $1"; exit 1; }
 
-echo ""
-echo "╔═══════════════════════════════════════╗"
-echo "║         mypctools installer           ║"
-echo "╚═══════════════════════════════════════╝"
-echo ""
-
 # Install git/curl if missing: stock Ubuntu Server and Raspberry Pi OS images
 # often ship without git.
 #
@@ -67,9 +61,9 @@ mkdir -p "$BIN_DIR"
 if [[ -d "$INSTALL_DIR/.git" ]]; then
     info "Updating mypctools..."
     if [[ "$(git -C "$INSTALL_DIR" rev-parse --is-shallow-repository)" == "true" ]]; then
-        git -C "$INSTALL_DIR" fetch --unshallow --tags --force --prune --quiet origin
+        git -C "$INSTALL_DIR" fetch --unshallow --prune --quiet origin
     else
-        git -C "$INSTALL_DIR" fetch --tags --force --prune --quiet origin
+        git -C "$INSTALL_DIR" fetch --prune --quiet origin
     fi
     git -C "$INSTALL_DIR" reset --hard --quiet origin/main
 else
@@ -96,7 +90,7 @@ add_path_line() {
 
 if [[ ":$PATH:" != *":$BIN_DIR:"* ]]; then
     add_path_line "$HOME/.bashrc" 'export PATH="$HOME/.local/bin:$PATH"'
-    add_path_line "$HOME/.zshrc" 'export PATH="$HOME/.local/bin:$PATH"'
+    # CachyOS starts out on fish, until LiteBash switches it to bash
     add_path_line "$HOME/.config/fish/config.fish" 'fish_add_path "$HOME/.local/bin"'
     echo ""
     info "Not on PATH in this shell yet. Either restart it, or run:"

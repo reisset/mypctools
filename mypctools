@@ -94,9 +94,9 @@ update_repo() {
     fi
 
     print_status "Updating mypctools..."
-    local fetch=(fetch --tags --force --prune --quiet origin)
+    local fetch=(fetch --prune --quiet origin)
     if [[ "$(git -C "$ROOT" rev-parse --is-shallow-repository)" == "true" ]]; then
-        fetch=(fetch --unshallow --tags --force --prune --quiet origin)
+        fetch=(fetch --unshallow --prune --quiet origin)
     fi
     if ! git -C "$ROOT" "${fetch[@]}"; then
         print_error "Could not reach GitHub, nothing changed."

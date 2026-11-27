@@ -9,15 +9,10 @@ LITEBASH_DIR="$HOME/.local/share/litebash"
 # shellcheck disable=SC2034  # used by lib/tools-install.sh
 LOCAL_BIN="$HOME/.local/bin"
 
-source "$SCRIPT_DIR/../../lib/print.sh"
-
-trap 'print_error "Interrupted — partial install may have occurred."; exit 130' INT TERM
+source "$SCRIPT_DIR/../../lib/distro-detect.sh"
+source "$SCRIPT_DIR/../../lib/tools-install.sh"
 
 init_sudo
-
-source "$SCRIPT_DIR/../../lib/distro-detect.sh"
-source "$SCRIPT_DIR/../../lib/shell-setup.sh"
-source "$SCRIPT_DIR/../../lib/tools-install.sh"
 
 # LiteZsh was retired: clear what it left behind. The login shell moves back
 # to bash below, like any other litebash install.
@@ -47,7 +42,7 @@ main() {
     setup_rc_file "$HOME/.bashrc" "LiteBash" "litebash/litebash.sh" \
         '(oh-my-bash|bash-it|OSH_THEME|BASH_IT|cachyos-config|powerline-shell)'
 
-    set_default_shell "$(command -v bash)" || failed=1
+    set_bash_login_shell || failed=1
 
     echo ""
     if [[ $failed -eq 1 ]]; then

@@ -1,10 +1,7 @@
 # shellcheck shell=bash
-# LiteBash aliases (sourced by litebash.sh, which also defines 'tools')
-#
-# Each replacement is guarded: a tool missing on this machine leaves the
-# original command working instead of turning it into "command not found".
-# grep and find are deliberately not replaced — rg and fd take different flags
-# (`grep -r` would become rg's --replace), so they stay under their own names.
+# LiteBash aliases. Each replacement applies only when its tool is installed.
+# grep and find keep their names: rg and fd take different flags, so
+# `grep -r` would silently become rg's --replace.
 
 # _auto_ls runs after every cd (functions.sh and the zoxide override)
 if command -v eza &>/dev/null; then
