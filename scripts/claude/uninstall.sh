@@ -1,6 +1,12 @@
 #!/usr/bin/env bash
 source "$(dirname "${BASH_SOURCE[0]}")/../../lib/print.sh"
 
+if command -v npm &>/dev/null; then
+    npm uninstall --global --prefix "$HOME/.local" --loglevel=error @owloops/claude-powerline
+fi
+rm -f "$HOME/.config/claude-powerline/config.json"
+rmdir "$HOME/.config/claude-powerline" 2>/dev/null
+# The bash statusline older versions installed
 rm -f "$HOME/.claude/statusline.sh"
 
 settings="$HOME/.claude/settings.json"

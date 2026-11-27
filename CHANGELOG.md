@@ -4,6 +4,15 @@ All notable changes to mypctools.
 
 ---
 
+## 2026-11-27 — claude-powerline statusline
+
+### Changed
+- **The Claude statusline is now [claude-powerline](https://github.com/Owloops/claude-powerline)**, replacing our bash `statusline.sh`. The stock look (dark theme, compact TUI box: model, folder, git, context bar) ships as `scripts/claude/claude-powerline.json` and installs to `~/.config/claude-powerline/config.json`; it uses no Nerd Font glyphs, so it renders in any terminal, over SSH too.
+- The Claude bundle installs Node and npm if missing, then claude-powerline into `~/.local` with npm (no sudo). Each `mypctools update` re-runs it, which also updates claude-powerline.
+- To change one machine's look, write `~/.claude/claude-powerline.json` there (by hand, or with the claude-powerline plugin's `/powerline` wizard): it overrides the stock config and survives updates.
+
+---
+
 ## 2026-11-27 — Sweep
 
 ### Changed

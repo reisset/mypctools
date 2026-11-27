@@ -19,7 +19,7 @@ BUNDLES=(
     "kitty|Kitty|terminal config|.config/kitty/kitty.conf|yes"
     "fastfetch|Fastfetch|system info config|.config/fastfetch/config.jsonc|yes"
     "gnome-ubuntu|GNOME Ubuntu|Ubuntu look on Arch|.local/share/gnome-ubuntu/installed|no"
-    "claude|Claude|statusline + cdsp|.claude/statusline.sh|yes"
+    "claude|Claude|statusline + cdsp|.config/claude-powerline/config.json|yes"
     "spicetify|Spicetify|Spotify theme|.config/spicetify/config-xpui.ini|no"
 )
 

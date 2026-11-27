@@ -1,14 +1,18 @@
 #!/usr/bin/env bash
-# Claude Code: statusline and the cdsp alias
+# Claude Code: claude-powerline statusline and the cdsp alias
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$SCRIPT_DIR/../../lib/distro-detect.sh"
 
-# jq merges settings.json below, and statusline.sh needs it at runtime
-if ! command -v jq &>/dev/null; then
-    pkg_install jq
-    command -v jq &>/dev/null || { print_error "jq is required but could not be installed"; exit 1; }
+# jq merges settings.json below; Node runs the statusline
+need=()
+command -v jq &>/dev/null || need+=(jq)
+if ! command -v node &>/dev/null || ! command -v npm &>/dev/null; then
+    need+=(nodejs npm)
 fi
+[[ ${#need[@]} -eq 0 ]] || pkg_install "${need[@]}"
+command -v jq &>/dev/null || { print_error "jq is required but could not be installed"; exit 1; }
+{ command -v node && command -v npm; } &>/dev/null || { print_error "Node.js is required but could not be installed"; exit 1; }
 
 mkdir -p "$HOME/.claude"
 
@@ -20,20 +24,32 @@ for skill in bloat-remover docx-expert pdf-expert pptx-expert writing-clearly-an
     fi
 done
 
-install -m 755 "$SCRIPT_DIR/statusline.sh" "$HOME/.claude/statusline.sh"
+# Runs on every update (autosync), so updating mypctools updates claude-powerline too
+if ! npm install --global --prefix "$HOME/.local" --no-fund --no-audit --loglevel=error @owloops/claude-powerline; then
+    print_error "Could not install claude-powerline"
+    exit 1
+fi
+
+# The stock look. ~/.claude/claude-powerline.json (what /powerline writes) takes
+# precedence over this file, so a machine's own tweaks survive updates.
+mkdir -p "$HOME/.config/claude-powerline"
+install -m 644 "$SCRIPT_DIR/claude-powerline.json" "$HOME/.config/claude-powerline/config.json"
 
 # Write through cat rather than mv, so the file keeps its permissions (and
 # stays a symlink, if it is one)
 settings="$HOME/.claude/settings.json"
 [[ -s "$settings" ]] || echo '{}' > "$settings"
 tmp=$(mktemp)
-if ! jq '.statusLine = {"type": "command", "command": "~/.claude/statusline.sh", "padding": 0}' "$settings" > "$tmp"; then
+if ! jq '.statusLine = {"type": "command", "command": "~/.local/bin/claude-powerline", "padding": 0}' "$settings" > "$tmp"; then
     rm -f "$tmp"
     print_error "Could not update $settings (is it valid JSON?)"
     exit 1
 fi
 cat "$tmp" > "$settings"
 rm -f "$tmp"
+
+# The bash statusline older versions installed
+rm -f "$HOME/.claude/statusline.sh"
 print_success "Installed the statusline"
 
 if ! grep -q "alias cdsp=" "$HOME/.bashrc" 2>/dev/null; then
