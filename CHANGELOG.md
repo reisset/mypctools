@@ -4,6 +4,16 @@ All notable changes to mypctools.
 
 ---
 
+## 2026-11-29 — Claude global instructions and agents
+
+### Added
+- **The Claude bundle installs a global `~/.claude/CLAUDE.md`** (from `scripts/claude/CLAUDE.global.md`). A copy edited on a machine is moved to `CLAUDE.md.backup.<date>` before the stock one is written.
+- **Two subagents, `Explore` and `maker`**, install to `~/.claude/agents/`. `Explore` overrides the built-in one.
+- `settings.json` gets `env.CLAUDE_CODE_SUBAGENT_MODEL=sonnet`, the default model for agents that don't set one.
+- Existing machines get all of this at their next `mypctools update`; uninstall removes it again (an edited `CLAUDE.md` is kept).
+
+---
+
 ## 2026-11-27 — claude-powerline statusline
 
 ### Changed

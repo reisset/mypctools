@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Claude Code: claude-powerline statusline and the cdsp alias
+# Claude Code: global CLAUDE.md, Explore/maker agents, claude-powerline statusline and the cdsp alias
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$SCRIPT_DIR/../../lib/distro-detect.sh"
@@ -24,6 +24,20 @@ for skill in bloat-remover docx-expert pdf-expert pptx-expert writing-clearly-an
     fi
 done
 
+# The repo copy is named CLAUDE.global.md so Claude Code doesn't load it as this
+# directory's own CLAUDE.md. Updates overwrite ~/.claude/CLAUDE.md; a copy
+# edited on this machine is moved aside first, the same way safe_symlink does.
+claude_md="$HOME/.claude/CLAUDE.md"
+if [[ -e "$claude_md" ]] && ! cmp -s "$SCRIPT_DIR/CLAUDE.global.md" "$claude_md"; then
+    backup="$claude_md.backup.$(date +%Y%m%d_%H%M%S)"
+    mv "$claude_md" "$backup"
+    print_status "Backed up existing CLAUDE.md to: $(basename "$backup")"
+fi
+install -m 644 "$SCRIPT_DIR/CLAUDE.global.md" "$claude_md"
+mkdir -p "$HOME/.claude/agents"
+install -m 644 "$SCRIPT_DIR"/agents/*.md "$HOME/.claude/agents/"
+print_success "Installed CLAUDE.md and agents"
+
 # Runs on every update (autosync), so updating mypctools updates claude-powerline too
 if ! npm install --global --prefix "$HOME/.local" --no-fund --no-audit --loglevel=error @owloops/claude-powerline; then
     print_error "Could not install claude-powerline"
@@ -40,7 +54,7 @@ install -m 644 "$SCRIPT_DIR/claude-powerline.json" "$HOME/.config/claude-powerli
 settings="$HOME/.claude/settings.json"
 [[ -s "$settings" ]] || echo '{}' > "$settings"
 tmp=$(mktemp)
-if ! jq '.statusLine = {"type": "command", "command": "~/.local/bin/claude-powerline", "padding": 0}' "$settings" > "$tmp"; then
+if ! jq '.statusLine = {"type": "command", "command": "~/.local/bin/claude-powerline", "padding": 0} | .env.CLAUDE_CODE_SUBAGENT_MODEL = "sonnet"' "$settings" > "$tmp"; then
     rm -f "$tmp"
     print_error "Could not update $settings (is it valid JSON?)"
     exit 1

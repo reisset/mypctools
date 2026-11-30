@@ -36,7 +36,7 @@ Uninstall: `curl -fsSL https://raw.githubusercontent.com/reisset/mypctools/main/
 - **Fastfetch** — Tree-style layout, nerd font icons.
 - **GNOME Ubuntu** — Ubuntu GNOME defaults (Yaru, dock, fonts) for Arch.
 - **Spicetify** — StarryNight theme for native Spotify.
-- **Claude Setup** — Claude Code statusline ([claude-powerline](https://github.com/Owloops/claude-powerline)) and `cdsp` alias.
+- **Claude Setup** — Claude Code global `CLAUDE.md`, Explore/maker agents, statusline ([claude-powerline](https://github.com/Owloops/claude-powerline)) and `cdsp` alias.
 
 ---
 

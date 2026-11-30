@@ -25,7 +25,7 @@ mypctools/
 │   ├── alacritty/, kitty/      # one-line wrappers around terminal_install, plus theme configs
 │   ├── fastfetch/              # Custom fastfetch config
 │   ├── gnome-ubuntu/           # Ubuntu GNOME defaults for Arch (paru); settings.sh holds every setting
-│   ├── claude/                 # claude-powerline statusline (stock config) + cdsp alias
+│   ├── claude/                 # CLAUDE.md + agents, claude-powerline statusline, cdsp alias
 │   └── spicetify/              # Spotify theming
 ├── lib/                        # Bash libraries
 │   ├── print.sh                # Output, confirm/simple_choose, init_sudo (pure bash)
@@ -74,6 +74,8 @@ Targets **CachyOS** (primary Arch flavor) and **Debian/Ubuntu**. Fedora is inten
 **Never `pacman -Sy` on its own**: `-Sy` followed by `-S` is a partial upgrade, which Arch does not support and which can break installed packages when a shared library moves. Arch installs use the current database; if it's stale, `pkg_install` tells the user to run `pacman -Syu`. Debian refreshes with `apt-get update`, which is safe.
 
 **Claude statusline is claude-powerline**: the `claude` bundle npm-installs `@owloops/claude-powerline` into `~/.local` and copies `scripts/claude/claude-powerline.json` (the stock look) to `~/.config/claude-powerline/config.json`. It autosyncs even though it installs packages: Node only when missing, and the npm reinstall on each update is what keeps claude-powerline current. A machine's own `~/.claude/claude-powerline.json` (what the `/powerline` wizard writes) takes precedence, so per-machine looks survive updates. Keep the stock config free of Nerd Font glyphs (the `powerline` and `capsule` styles use them); `tui` and `minimal` render in any terminal.
+
+**Global CLAUDE.md and agents live in the repo**: `scripts/claude/CLAUDE.global.md` installs to `~/.claude/CLAUDE.md`; it is not named `CLAUDE.md` because Claude Code would load it as that directory's project memory. `agents/*.md` install to `~/.claude/agents/`, and settings gets `env.CLAUDE_CODE_SUBAGENT_MODEL=sonnet`, the default for agents without a model (a model in an agent's frontmatter still wins). Autosync overwrites these, so edit the repo copies; a locally edited `~/.claude/CLAUDE.md` is moved to `.backup.<date>`, not lost. `Explore` deliberately overrides the built-in agent.
 
 **Runtime shell files change on every update**: `litebash.sh`, `aliases.sh` and `functions.sh` are symlinked into the runtime clone, so an edit reaches every machine at its next update, before any installer re-runs. Guard for tools that may be missing (`command -v`). The flip side: local edits to those files are wiped by `update`, so personal additions belong in `~/.bashrc`.
 
