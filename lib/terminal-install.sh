@@ -78,11 +78,10 @@ install_font() {
     print_success "Installed UbuntuMono Nerd Font"
 }
 
-# terminal_install <name> <config file> [min version] — the whole install.
-# Package and binary share <name> on Arch and Debian/Ubuntu. Below
-# [min version], the config is linked anyway, with a warning.
+# terminal_install <name> <config file> — the whole install.
+# Package and binary share <name> on Arch and Debian/Ubuntu.
 terminal_install() {
-    local name="$1" config="$2" min="${3:-}" config_dir="$HOME/.config/$1" failed=0 ver
+    local name="$1" config="$2" config_dir="$HOME/.config/$1" failed=0
 
     select_theme "$config_dir/.theme"
 
@@ -94,13 +93,6 @@ terminal_install() {
         if ! command -v "$name" &>/dev/null; then
             print_error "Failed to install $name"
             return 1
-        fi
-    fi
-
-    if [[ -n "$min" ]]; then
-        ver=$("$name" --version 2>/dev/null | awk '{print $2}')
-        if [[ -n "$ver" && "$(printf '%s\n' "$min" "$ver" | sort -V | head -1)" != "$min" ]]; then
-            print_warning "$name $ver is too old for this config (needs $min+), so it will be ignored"
         fi
     fi
 

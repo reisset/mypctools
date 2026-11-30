@@ -47,11 +47,11 @@ mypctools/
 
 **litebash tooling**: `lib/tools-install.sh` provides `install_shell_tools` (packages + CLI tools + a final check that each binary exists), `link_files`, `setup_rc_file` and `set_bash_login_shell`. The canonical `starship.toml` lives in `scripts/shared/prompt/`; aliases live in `scripts/shared/shell/aliases.sh`.
 
-**Terminal bundles**: `terminal_install <name> <config> [min version]` links `scripts/<name>/configs/<name>-<theme>.<ext>`. A new theme is one config file per terminal plus an entry in `THEMES` and `select_theme`.
+**Terminal bundles**: `terminal_install <name> <config>` links `scripts/<name>/configs/<name>-<theme>.<ext>`. A new theme is one config file per terminal plus an entry in `THEMES` and `select_theme`.
 
 ## Distro Support
 
-Targets **CachyOS** (primary Arch flavor) and **Debian/Ubuntu**. Fedora is intentionally removed and will not be re-added. `DISTRO_TYPE` values: `arch`, `debian`. Bash only: LiteZsh was retired (bash is the default shell on both families; CachyOS defaults to fish, which litebash switches away from).
+Targets **CachyOS** (primary Arch flavor) and **Debian/Ubuntu**. The Debian-family floor is Debian 13 / Ubuntu 26.04, where every tool the bundles need is a distro package (amd64 and arm64). Debian 12, Ubuntu 24.04 and older are unsupported: don't add fallbacks or version checks for them. Fedora is intentionally removed and will not be re-added. `DISTRO_TYPE` values: `arch`, `debian`. Bash only: LiteZsh was retired (bash is the default shell on both families; CachyOS defaults to fish, which litebash switches away from).
 
 ## Code Style
 
@@ -69,11 +69,11 @@ Targets **CachyOS** (primary Arch flavor) and **Debian/Ubuntu**. Fedora is inten
 
 **No system maintenance**: system update, cleanup and the service manager were removed in v0.42.0 — they were never used and were the riskiest thing here (`pacman -Syu`, orphan removal, systemd control). Typing `paru -Syu` beats launching a menu to run it. Don't add them back.
 
-**Package-first, GitHub second**: CLI tools install from the distro package manager and only scrape a GitHub release when no package provides them (`_tools_pkg_first` in `lib/tools-install.sh`). Release-asset regexes rot silently — three arm64 patterns were broken for months — and unauthenticated API calls are limited to 60/hr.
+**Packages only**: on the baseline every CLI tool is packaged, so the GitHub-release fallbacks and starship's install script were deleted in November 2026. Release-asset regexes rot silently (three arm64 patterns were broken for months), unauthenticated API calls are limited to 60/hr, and a binary in `~/.local/bin` never updates. The one GitHub download left is the UbuntuMono Nerd Font on Debian (`lib/github.sh`), since no Debian package provides it.
 
 **Never `pacman -Sy` on its own**: `-Sy` followed by `-S` is a partial upgrade, which Arch does not support and which can break installed packages when a shared library moves. Arch installs use the current database; if it's stale, `pkg_install` tells the user to run `pacman -Syu`. Debian refreshes with `apt-get update`, which is safe.
 
-**Claude statusline is claude-powerline**: the `claude` bundle npm-installs `@owloops/claude-powerline` into `~/.local` and copies `scripts/claude/claude-powerline.json` (the stock look) to `~/.config/claude-powerline/config.json`. It autosyncs even though it installs packages: Node only when missing, and the npm reinstall on each update is what keeps claude-powerline current. A machine's own `~/.claude/claude-powerline.json` (what the `/powerline` wizard writes) takes precedence, so per-machine looks survive updates. Keep the stock config free of Nerd Font glyphs (the `powerline` and `capsule` styles use them); `tui` and `minimal` render in any terminal.
+**Claude statusline is claude-powerline**: the `claude` bundle npm-installs `@owloops/claude-powerline` into `~/.local` and copies `scripts/claude/claude-powerline.json` (the stock look) to `~/.config/claude-powerline/config.json`. It autosyncs even though it installs packages: Node only when missing, and the npm reinstall on each update is what keeps claude-powerline current. A machine's own `~/.claude/claude-powerline.json` (what the `/powerline` wizard writes) takes precedence, so per-machine looks survive updates. Keep the stock config free of Nerd Font glyphs (the `powerline` and `capsule` styles use them); `tui` and `minimal` render in any terminal. It's kept on purpose for its look: the built-in statusline works but isn't as slick, and Node is the accepted price. Don't propose replacing it. It installs `@1` with `--engine-strict`, then the `echo '{}'` smoke test, so a release that needs a newer Node than the distro ships is refused and the working one stays, and a broken install fails loudly; see `scripts/claude/install.sh`.
 
 **Global CLAUDE.md and agents live in the repo**: `scripts/claude/CLAUDE.global.md` installs to `~/.claude/CLAUDE.md`; it is not named `CLAUDE.md` because Claude Code would load it as that directory's project memory. `agents/*.md` install to `~/.claude/agents/`, and settings gets `env.CLAUDE_CODE_SUBAGENT_MODEL=sonnet`, the default for agents without a model (a model in an agent's frontmatter still wins). Autosync overwrites these, so edit the repo copies; a locally edited `~/.claude/CLAUDE.md` is moved to `.backup.<date>`, not lost. `Explore` deliberately overrides the built-in agent.
 

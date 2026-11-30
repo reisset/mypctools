@@ -4,128 +4,15 @@
 
 _TOOLS_LIB_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SHARED_STARSHIP_TOML="$(readlink -f "$_TOOLS_LIB_DIR/../scripts/shared/prompt/starship.toml")"
-ARCH="${ARCH:-$(uname -m)}"
 
 source "$_TOOLS_LIB_DIR/print.sh"
 source "$_TOOLS_LIB_DIR/symlink.sh"
-source "$_TOOLS_LIB_DIR/github.sh"
 
-# Tools that may end up in ~/.local/bin when no distro package provides them
+# Tools older versions installed into ~/.local/bin from GitHub releases
 LOCAL_TOOLS=(fzf eza zoxide lazygit tldr starship)
 
 # Tools litebash no longer installs; install_shell_tools deletes our old copies
 RETIRED_TOOLS=(glow dysk dust yazi)
-
-# Try the distro package before a GitHub release. Packages don't rot when
-# upstream renames a release asset, and don't spend the GitHub API quota.
-# Usage: _tools_pkg_first <binary> <pacman-pkg> <apt-pkg>
-_tools_pkg_first() {
-    local binary="$1" pkg
-
-    if command -v "$binary" &>/dev/null; then
-        print_success "$binary already installed"
-        return 0
-    fi
-
-    case "$PKG_MGR" in
-        pacman) pkg="$2" ;;
-        apt)    pkg="$3" ;;
-    esac
-    [ -n "$pkg" ] || return 1
-
-    # Quiet: on older Debian/Ubuntu releases many of these aren't packaged,
-    # and the GitHub fallback handles that.
-    pkg_install "$pkg" &>/dev/null
-    if command -v "$binary" &>/dev/null; then
-        print_success "Installed $binary via $PKG_MGR"
-        return 0
-    fi
-    return 1
-}
-
-# Install <binary> into LOCAL_BIN from the newest GitHub release asset whose
-# name ends with <regex>: either the raw binary, or an archive containing it.
-# Usage: _tools_github <owner/repo> <binary> <regex>
-_tools_github() {
-    local repo="$1" binary="$2" pattern="$3" url tmp_dir rc
-
-    print_status "Installing $binary from GitHub ($repo)..."
-    url=$(github_asset_url "$repo" "$pattern") || return 1
-
-    tmp_dir=$(mktemp -d)
-    (
-        cd "$tmp_dir" || exit 1
-        file="${url##*/}"
-        curl -fsSL -o "$file" "$url" || exit 1
-        case "$file" in
-            *.tar.gz|*.tgz) tar xzf "$file" || exit 1 ;;
-            *.tar.xz)       tar xJf "$file" || exit 1 ;;
-            *.zip)          unzip -q "$file" || exit 1 ;;
-            *)              mv "$file" "$binary" ;;
-        esac
-        found=$(find . -type f -name "$binary" | head -1)
-        [ -n "$found" ] || exit 1
-        mkdir -p "$LOCAL_BIN"
-        install -m 755 "$found" "$LOCAL_BIN/$binary"
-    )
-    rc=$?
-    rm -rf "$tmp_dir"
-
-    # Catch a build that can't run here (e.g. linked against a newer glibc)
-    # now, rather than at first use.
-    if [ $rc -eq 0 ] && ! "$LOCAL_BIN/$binary" --version &>/dev/null; then
-        rm -f "$LOCAL_BIN/$binary"
-        rc=1
-    fi
-
-    if [ $rc -eq 0 ]; then
-        print_success "Installed $binary"
-    else
-        print_warning "Failed to install $binary"
-    fi
-    return $rc
-}
-
-# Starship's own install script: there's no single release asset to match
-_tools_install_starship() {
-    print_status "Installing starship..."
-    if curl -fsSL https://starship.rs/install.sh | sh -s -- -y -b "$LOCAL_BIN"; then
-        print_success "Installed starship"
-    else
-        print_warning "Failed to install starship"
-        return 1
-    fi
-}
-
-# The CLI tools beyond the base packages. Failures are reported by the
-# caller's final check, so each line only has to try.
-install_all_tools() {
-    # lazygit (a goreleaser project) labels arm64 assets "arm64"
-    local goarch="$ARCH"
-    [ "$ARCH" = "aarch64" ] && goarch="arm64"
-    # eza publishes no aarch64 musl build
-    local eza_libc="musl"
-    [ "$ARCH" = "aarch64" ] && eza_libc="gnu"
-
-    # Packaged fzf before 0.48 (Ubuntu 22.04/24.04, Debian 12) has no
-    # `fzf --bash` shell integration; a current one in LOCAL_BIN takes precedence.
-    if ! fzf --bash &>/dev/null; then
-        local fzf_arch="amd64"
-        [ "$ARCH" = "aarch64" ] && fzf_arch="arm64"
-        _tools_github junegunn/fzf fzf "-linux_${fzf_arch}\.tar\.gz"
-    fi
-
-    _tools_pkg_first eza eza eza \
-        || _tools_github eza-community/eza eza "eza_${ARCH}-unknown-linux-${eza_libc}\.tar\.gz"
-    _tools_pkg_first zoxide zoxide zoxide \
-        || _tools_github ajeetdsouza/zoxide zoxide "-${ARCH}-unknown-linux-musl\.tar\.gz"
-    _tools_pkg_first lazygit lazygit lazygit \
-        || _tools_github jesseduffield/lazygit lazygit "_linux_${goarch}\.tar\.gz"
-    _tools_pkg_first tldr tealdeer tealdeer \
-        || _tools_github tealdeer-rs/tealdeer tldr "tealdeer-linux-${ARCH}-musl"
-    _tools_pkg_first starship starship starship \
-        || _tools_install_starship
-}
 
 # Debian/Ubuntu ship bat and fd as batcat and fdfind
 create_debian_symlinks() {
@@ -141,21 +28,27 @@ install_shell_tools() {
     mkdir -p "$LOCAL_BIN"
     export PATH="$LOCAL_BIN:$PATH"
 
-    # Arch packages every tool; on Debian/Ubuntu the extras vary by release,
-    # so they go through install_all_tools' per-tool GitHub fallback instead.
+    # Same tools on both; Debian/Ubuntu name fd and the GitHub CLI differently
     local pkgs
     case "$PKG_MGR" in
         pacman) pkgs=(curl unzip tar git jq bat fzf ripgrep fd btop micro github-cli
                       eza zoxide lazygit tealdeer starship) ;;
-        apt)    pkgs=(curl unzip tar git jq bat fzf ripgrep fd-find btop micro gh) ;;
+        apt)    pkgs=(curl unzip tar git jq bat fzf ripgrep fd-find btop micro gh
+                      eza zoxide lazygit tealdeer starship) ;;
     esac
 
     print_status "Installing packages..."
     pkg_install "${pkgs[@]}"
     create_debian_symlinks
-    install_all_tools
 
+    # Old GitHub copies shadow the package on PATH and never update
     local tool
+    for tool in "${LOCAL_TOOLS[@]}"; do
+        if [ -f "$LOCAL_BIN/$tool" ] && [ -x "/usr/bin/$tool" ]; then
+            rm -f "$LOCAL_BIN/$tool"
+            print_status "Removed the old ~/.local/bin/$tool (the package replaces it)"
+        fi
+    done
     for tool in "${RETIRED_TOOLS[@]}"; do
         if [ -f "$LOCAL_BIN/$tool" ]; then
             rm -f "$LOCAL_BIN/$tool"

@@ -4,6 +4,19 @@ All notable changes to mypctools.
 
 ---
 
+## 2026-11-29 — Debian 13 baseline, packages only
+
+### Changed
+- **The Debian-family floor is Debian 13 / Ubuntu 26.04**, where every CLI tool is a distro package on amd64 and arm64. Older releases are unsupported.
+- **Reinstalling LiteBash removes old `~/.local/bin` copies** of fzf, eza, zoxide, lazygit, tldr and starship when a package now replaces them, since they shadowed the package and never updated.
+- **claude-powerline installs `@1` with `--engine-strict`**, then a smoke test (`echo '{}'`) before settings point Claude Code at it. A release that needs a newer Node is refused and the working one stays.
+
+### Removed
+- The GitHub-release fallbacks for CLI tools, starship's install script and the fastfetch `.deb` download.
+- The `[min version]` check in `terminal_install`.
+
+---
+
 ## 2026-11-29 — Claude global instructions and agents
 
 ### Added

@@ -38,8 +38,11 @@ mkdir -p "$HOME/.claude/agents"
 install -m 644 "$SCRIPT_DIR"/agents/*.md "$HOME/.claude/agents/"
 print_success "Installed CLAUDE.md and agents"
 
-# Runs on every update (autosync), so updating mypctools updates claude-powerline too
-if ! npm install --global --prefix "$HOME/.local" --no-fund --no-audit --loglevel=error @owloops/claude-powerline; then
+# Runs on every update (autosync), so updating mypctools updates claude-powerline too.
+# @1 because a new major can change the config format. --engine-strict makes npm
+# refuse a release that needs a newer Node than the distro ships, keeping the
+# working one, instead of installing one that can't run.
+if ! npm install --global --prefix "$HOME/.local" --engine-strict --no-fund --no-audit --loglevel=error @owloops/claude-powerline@1; then
     print_error "Could not install claude-powerline"
     exit 1
 fi
@@ -48,6 +51,12 @@ fi
 # precedence over this file, so a machine's own tweaks survive updates.
 mkdir -p "$HOME/.config/claude-powerline"
 install -m 644 "$SCRIPT_DIR/claude-powerline.json" "$HOME/.config/claude-powerline/config.json"
+
+# Prove it runs before pointing Claude Code at it
+if ! echo '{}' | "$HOME/.local/bin/claude-powerline" >/dev/null 2>&1; then
+    print_error "claude-powerline is installed but doesn't run (Node $(node --version))"
+    exit 1
+fi
 
 # Write through cat rather than mv, so the file keeps its permissions (and
 # stays a symlink, if it is one)
