@@ -1,16 +1,16 @@
 #!/usr/bin/env bash
-# The terminal bundles (kitty, alacritty): package, UbuntuMono Nerd Font, and a
-# themed config linked from scripts/<name>/configs/<name>-<theme>.<ext>.
+# The terminal bundles (ghostty, kitty): package, JetBrains Mono, and a themed
+# config linked from scripts/<name>/configs/<name>-<theme>.<ext>. Both terminals
+# draw Nerd Font icons themselves, so no Nerd Font is installed.
 
 _TERMINAL_LIB_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$_TERMINAL_LIB_DIR/distro-detect.sh"
 source "$_TERMINAL_LIB_DIR/symlink.sh"
-source "$_TERMINAL_LIB_DIR/github.sh"
 
 THEMES=(catppuccin-mocha tokyo-night hackthebox ubuntu)
 
-# select_theme <theme_file> — sets THEME, and saves it to <theme_file> so
-# headless re-runs (update, the CLI) keep the choice.
+# select_theme <theme_file> — sets THEME: asks, or on headless re-runs
+# (update, the CLI) reads back the choice terminal_install saved.
 select_theme() {
     local theme_file="$1" choice
 
@@ -25,57 +25,25 @@ select_theme() {
             Ubuntu)        THEME="ubuntu" ;;
             *)             THEME="catppuccin-mocha" ;;
         esac
-        mkdir -p "$(dirname "$theme_file")"
-        echo "$THEME" > "$theme_file"
     fi
     print_status "Theme: $THEME"
 }
 
+# Checked first so update's headless re-runs never need sudo once it's there
 install_font() {
-    if fc-list 2>/dev/null | grep -qi "ubuntumono.*nerd"; then
-        print_success "UbuntuMono Nerd Font already installed"
+    if fc-list 2>/dev/null | grep -qi "jetbrains mono"; then
+        print_success "JetBrains Mono already installed"
         return 0
     fi
 
-    print_status "Installing UbuntuMono Nerd Font..."
-
-    # Arch packages it; Debian/Ubuntu don't
-    if [ "$PKG_MGR" = "pacman" ]; then
-        if pkg_install ttf-ubuntu-mono-nerd; then
-            print_success "Installed UbuntuMono Nerd Font via pacman"
-            return 0
-        fi
-        print_warning "pacman install failed, falling back to GitHub download..."
-    fi
-
-    # Minimal Debian installs can lack xz (to unpack the archive) and fontconfig
-    if [ "$PKG_MGR" = "apt" ] && ! { command -v xz && command -v fc-cache; } &>/dev/null; then
-        pkg_install xz-utils fontconfig
-    fi
-
-    local url
-    if ! url=$(github_asset_url ryanoasis/nerd-fonts 'UbuntuMono\.tar\.xz'); then
-        print_warning "Please install a Nerd Font manually (e.g. ttf-ubuntu-mono-nerd on Arch)"
+    local pkg=ttf-jetbrains-mono
+    [[ "$PKG_MGR" == "apt" ]] && pkg=fonts-jetbrains-mono
+    print_status "Installing JetBrains Mono..."
+    if ! pkg_install "$pkg"; then
+        print_warning "Failed to install JetBrains Mono"
         return 1
     fi
-
-    # Its own directory, and only the .ttf files: the archive also carries
-    # README/LICENSE files that would collide with other fonts' copies.
-    local dest="$HOME/.local/share/fonts/UbuntuMonoNerd" tmp_dir rc
-    tmp_dir=$(mktemp -d)
-    mkdir -p "$dest"
-    curl -fsSL -o "$tmp_dir/font.tar.xz" "$url" \
-        && tar xJf "$tmp_dir/font.tar.xz" -C "$dest" --wildcards '*.ttf'
-    rc=$?
-    rm -rf "$tmp_dir"
-
-    if [[ $rc -ne 0 ]]; then
-        print_warning "Failed to download font"
-        return 1
-    fi
-
-    fc-cache -f "$dest" >/dev/null 2>&1
-    print_success "Installed UbuntuMono Nerd Font"
+    print_success "Installed JetBrains Mono"
 }
 
 # terminal_install <name> <config file> — the whole install.
@@ -97,8 +65,15 @@ terminal_install() {
     fi
 
     install_font || failed=1
-    safe_symlink "$_TERMINAL_LIB_DIR/../scripts/$name/configs/$name-$THEME.${config##*.}" \
-        "$config_dir/$config" "$config ($THEME)" || failed=1
+    if safe_symlink "$_TERMINAL_LIB_DIR/../scripts/$name/configs/$name-$THEME.${config##*.}" \
+        "$config_dir/$config" "$config ($THEME)"; then
+        # Saved only once the config is linked: it's the bundle's installed
+        # marker (Ghostty writes its own config.ghostty on first launch, so
+        # that file can't be) and what headless re-runs read back
+        echo "$THEME" > "$config_dir/.theme"
+    else
+        failed=1
+    fi
 
     echo ""
     if [[ $failed -eq 1 ]]; then
@@ -116,5 +91,5 @@ terminal_uninstall() {
     rm -f "$config_dir/$2" "$config_dir/.theme"
     rmdir "$config_dir" 2>/dev/null
     print_success "Removed the $name config"
-    echo "The $name package and UbuntuMono Nerd Font are still installed."
+    echo "The $name package and JetBrains Mono are still installed."
 }

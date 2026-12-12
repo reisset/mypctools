@@ -22,7 +22,7 @@ mypctools/
 ├── scripts/                    # Script bundles with install/uninstall.sh each
 │   ├── shared/                 # starship.toml, aliases.sh, TOOLS.md
 │   ├── litebash/               # bash + modern CLI tools (shell config only)
-│   ├── alacritty/, kitty/      # one-line wrappers around terminal_install, plus theme configs
+│   ├── ghostty/, kitty/        # one-line wrappers around terminal_install, plus theme configs
 │   ├── fastfetch/              # Custom fastfetch config
 │   ├── gnome-ubuntu/           # Ubuntu GNOME defaults for Arch (paru); settings.sh holds every setting
 │   ├── claude/                 # CLAUDE.md + agents, claude-powerline statusline, cdsp alias
@@ -31,8 +31,7 @@ mypctools/
 │   ├── print.sh                # Output, confirm/simple_choose, init_sudo (pure bash)
 │   ├── distro-detect.sh        # Sets DISTRO_TYPE (arch|debian), PKG_MGR; pkg_install / pkg_refresh
 │   ├── tools-install.sh        # LiteBash: CLI tools, rc file, login shell, uninstall helpers
-│   ├── terminal-install.sh     # terminal_install / terminal_uninstall for kitty and alacritty
-│   ├── github.sh               # github_asset_url(): release asset lookup with retries
+│   ├── terminal-install.sh     # terminal_install / terminal_uninstall for ghostty and kitty
 │   └── symlink.sh              # safe_symlink(): idempotent, backs up what it replaces
 ├── .github/workflows/lint.yml  # bash -n + ShellCheck on every push to main
 ├── install.sh                  # curl|bash installer
@@ -47,7 +46,7 @@ mypctools/
 
 **litebash tooling**: `lib/tools-install.sh` provides `install_shell_tools` (packages + CLI tools + a final check that each binary exists), `link_files`, `setup_rc_file` and `set_bash_login_shell`. The canonical `starship.toml` lives in `scripts/shared/prompt/`; aliases live in `scripts/shared/shell/aliases.sh`.
 
-**Terminal bundles**: `terminal_install <name> <config>` links `scripts/<name>/configs/<name>-<theme>.<ext>`. A new theme is one config file per terminal plus an entry in `THEMES` and `select_theme`.
+**Terminal bundles**: `terminal_install <name> <config>` links `scripts/<name>/configs/<name>-<theme>.<ext>`, then saves the theme to `~/.config/<name>/.theme`. A new theme is one config file per terminal plus an entry in `THEMES` and `select_theme`. Ghostty's installed marker is that `.theme` file, not `config.ghostty`, because Ghostty writes its own `config.ghostty` on first launch.
 
 ## Distro Support
 
@@ -69,7 +68,9 @@ Targets **CachyOS** (primary Arch flavor) and **Debian/Ubuntu**. The Debian-fami
 
 **No system maintenance**: system update, cleanup and the service manager were removed in v0.42.0 — they were never used and were the riskiest thing here (`pacman -Syu`, orphan removal, systemd control). Typing `paru -Syu` beats launching a menu to run it. Don't add them back.
 
-**Packages only**: on the baseline every CLI tool is packaged, so the GitHub-release fallbacks and starship's install script were deleted in November 2026. Release-asset regexes rot silently (three arm64 patterns were broken for months), unauthenticated API calls are limited to 60/hr, and a binary in `~/.local/bin` never updates. Two GitHub downloads are left. The UbuntuMono Nerd Font (`lib/github.sh`): on Debian because no package provides it, and on Arch only as a fallback when `pkg_install ttf-ubuntu-mono-nerd` fails. And spicetify, which no official repo packages: it installs through its vendor's `curl | sh` script and clones its themes from GitHub (`scripts/spicetify/install.sh`).
+**Packages only**: on the baseline every CLI tool is packaged, so the GitHub-release fallbacks and starship's install script were deleted in November 2026. Release-asset regexes rot silently (three arm64 patterns were broken for months), unauthenticated API calls are limited to 60/hr, and a binary in `~/.local/bin` never updates. The one GitHub download left is spicetify, which no official repo packages: it installs through its vendor's `curl | sh` script and clones its themes from GitHub (`scripts/spicetify/install.sh`).
+
+**Terminals draw their own icons**: the starship prompt, fastfetch and eza use Nerd Font icons. Ghostty and Kitty ship those symbols built in, so the terminal bundles install only JetBrains Mono, which is packaged on every supported distro (Ghostty also has it built in). Alacritty was retired in December 2026: it needs a Nerd Font installed, Debian 13 / Ubuntu 26.04 package none, and the UbuntuMono download plus `lib/github.sh` existed only for that. Ghostty needs OpenGL 4.3 (below that it shows a black window); Kitty is the bundle for older GPUs. Don't add a Nerd Font download back.
 
 **Never `pacman -Sy` on its own**: `-Sy` followed by `-S` is a partial upgrade, which Arch does not support and which can break installed packages when a shared library moves. Arch installs use the current database; if it's stale, `pkg_install` tells the user to run `pacman -Syu`. Debian refreshes with `apt-get update`, which is safe.
 

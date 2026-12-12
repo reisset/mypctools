@@ -4,6 +4,20 @@ All notable changes to mypctools.
 
 ---
 
+## 2026-12-12 — Ghostty, fonts from packages
+
+### Added
+- **Ghostty bundle** with the same four themes as Kitty. The colors are written into the config, and Ghostty's SSH helper installs its terminal description on hosts that lack it (like the Pi) at the first `ssh`.
+
+### Changed
+- **The terminal font is JetBrains Mono, from packages** (`ttf-jetbrains-mono` / `fonts-jetbrains-mono`). Ghostty and Kitty draw Nerd Font icons themselves, so no Nerd Font is installed.
+
+### Removed
+- **The Alacritty bundle.** It needed a Nerd Font, which Debian 13 and Ubuntu 26.04 don't package. Alacritty still opens, with its defaults; `rm -r ~/.config/alacritty` cleans up.
+- **The UbuntuMono Nerd Font download and `lib/github.sh`.** Machines that downloaded it can delete `~/.local/share/fonts/UbuntuMonoNerd`.
+
+---
+
 ## 2026-11-29 — Debian 13 baseline, packages only
 
 ### Changed

@@ -15,7 +15,7 @@ source "$ROOT/lib/print.sh"
 # re-runs them; leave it "no" for anything that installs packages.
 BUNDLES=(
     "litebash|LiteBash|bash + modern CLI tools|.local/share/litebash/litebash.sh|no"
-    "alacritty|Alacritty|terminal config|.config/alacritty/alacritty.toml|yes"
+    "ghostty|Ghostty|terminal config|.config/ghostty/.theme|yes"
     "kitty|Kitty|terminal config|.config/kitty/kitty.conf|yes"
     "fastfetch|Fastfetch|system info config|.config/fastfetch/config.jsonc|yes"
     "gnome-ubuntu|GNOME Ubuntu|Ubuntu look on Arch|.local/share/gnome-ubuntu/installed|no"
