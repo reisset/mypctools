@@ -22,6 +22,7 @@ mypctools/
 ├── scripts/                    # Script bundles with install/uninstall.sh each
 │   ├── shared/                 # starship.toml, aliases.sh, TOOLS.md
 │   ├── litebash/               # bash + modern CLI tools (shell config only)
+│   ├── litefish/               # fish config + .bashrc hand-off; same tools as litebash
 │   ├── ghostty/, kitty/        # one-line wrappers around terminal_install, plus theme configs
 │   ├── fastfetch/              # Custom fastfetch config
 │   ├── gnome-ubuntu/           # Ubuntu GNOME defaults for Arch (paru); settings.sh holds every setting
@@ -30,7 +31,7 @@ mypctools/
 ├── lib/                        # Bash libraries
 │   ├── print.sh                # Output, confirm/simple_choose, init_sudo (pure bash)
 │   ├── distro-detect.sh        # Sets DISTRO_TYPE (arch|debian), PKG_MGR; pkg_install / pkg_refresh
-│   ├── tools-install.sh        # LiteBash: CLI tools, rc file, login shell, uninstall helpers
+│   ├── tools-install.sh        # LiteBash/LiteFish: CLI tools, rc file, login shell, uninstall helpers
 │   ├── terminal-install.sh     # terminal_install / terminal_uninstall for ghostty and kitty
 │   └── symlink.sh              # safe_symlink(): idempotent, backs up what it replaces
 ├── .github/workflows/lint.yml  # bash -n + ShellCheck on every push to main
@@ -44,13 +45,13 @@ mypctools/
 
 **Installing packages**: always `pkg_install <pkg>...` (lib/distro-detect.sh), never `$PKG_INSTALL` or `sudo apt`/`pacman` directly. It batches into one transaction, falls back to one package at a time (one unknown name fails a whole apt run), refreshes the apt index once per run, and waits out the dpkg lock.
 
-**litebash tooling**: `lib/tools-install.sh` provides `install_shell_tools` (packages + CLI tools + a final check that each binary exists), `link_files`, `setup_rc_file` and `set_bash_login_shell`. The canonical `starship.toml` lives in `scripts/shared/prompt/`; aliases live in `scripts/shared/shell/aliases.sh`.
+**litebash/litefish tooling**: `lib/tools-install.sh` provides `install_shell_tools` (packages + CLI tools + a final check that each binary exists), `link_files`, `setup_rc_file` (with `remove_rc_entry` as its undo) and `set_bash_login_shell`. The canonical `starship.toml` lives in `scripts/shared/prompt/`; aliases live in `scripts/shared/shell/aliases.sh`. Both bundles install the same tools and share `starship.toml` and `TOOLS.md`; each uninstaller keeps `starship.toml` while the other bundle is installed.
 
 **Terminal bundles**: `terminal_install <name> <config>` links `scripts/<name>/configs/<name>-<theme>.<ext>`, then saves the theme to `~/.config/<name>/.theme`. A new theme is one config file per terminal plus an entry in `THEMES` and `select_theme`. Ghostty's installed marker is that `.theme` file, not `config.ghostty`, because Ghostty writes its own `config.ghostty` on first launch.
 
 ## Distro Support
 
-Targets **CachyOS** (primary Arch flavor) and **Debian/Ubuntu**. The Debian-family floor is Debian 13 / Ubuntu 26.04, where every tool the bundles need is a distro package (amd64 and arm64). Debian 12, Ubuntu 24.04 and older are unsupported: don't add fallbacks or version checks for them. Fedora is intentionally removed and will not be re-added. `DISTRO_TYPE` values: `arch`, `debian`. Bash only: LiteZsh was retired (bash is the default shell on both families; CachyOS defaults to fish, which litebash switches away from).
+Targets **CachyOS** (primary Arch flavor) and **Debian/Ubuntu**. The Debian-family floor is Debian 13 / Ubuntu 26.04, where every tool the bundles need is a distro package (amd64 and arm64). Debian 12, Ubuntu 24.04 and older are unsupported: don't add fallbacks or version checks for them. Fedora is intentionally removed and will not be re-added. `DISTRO_TYPE` values: `arch`, `debian`. Bash is the login shell: LiteBash sets it (CachyOS defaults to fish) and LiteFish leaves it alone. LiteZsh was retired and won't come back.
 
 ## Code Style
 
@@ -78,7 +79,9 @@ Targets **CachyOS** (primary Arch flavor) and **Debian/Ubuntu**. The Debian-fami
 
 **Global CLAUDE.md and agents live in the repo**: `scripts/claude/CLAUDE.global.md` installs to `~/.claude/CLAUDE.md`; it is not named `CLAUDE.md` because Claude Code would load it as that directory's project memory. `agents/*.md` install to `~/.claude/agents/`, and settings gets `env.CLAUDE_CODE_SUBAGENT_MODEL=sonnet`, the default for agents without a model (a model in an agent's frontmatter still wins). Autosync overwrites these, so edit the repo copies; a locally edited `~/.claude/CLAUDE.md` is moved to `.backup.<date>`, not lost. `Explore` deliberately overrides the built-in agent.
 
-**Runtime shell files change on every update**: `litebash.sh`, `aliases.sh` and `functions.sh` are symlinked into the runtime clone, so an edit reaches every machine at its next update, before any installer re-runs. Guard for tools that may be missing (`command -v`). The flip side: local edits to those files are wiped by `update`, so personal additions belong in `~/.bashrc`.
+**Runtime shell files change on every update**: `litebash.sh`, `aliases.sh`, `functions.sh`, `litefish.fish` and `handoff.sh` are symlinked into the runtime clone, so an edit reaches every machine at its next update, before any installer re-runs. Guard for tools that may be missing (`command -v`). The flip side: local edits to those files are wiped by `update`, so personal additions belong in `~/.bashrc` or `~/.config/fish/config.fish`.
+
+**LiteFish hands off from .bashrc, never chsh**: `handoff.sh`, sourced from `~/.bashrc`, `exec`s fish only for an interactive bash on a terminal that isn't `bash -c` and isn't already under LiteFish (`LITEFISH_ACTIVE`), after checking that fish starts. Bash stays the login shell, so `$SHELL`, scripts, Claude Code's shell snapshot and Ubuntu's login PATH keep working, and a missing or broken fish falls back to bash instead of locking anyone out. Ghostty and Kitty load their shell integration into the shell they start, which is bash here, so `litefish.fish` sources their fish integration itself. Treat `handoff.sh` like the login shell: test a change with a pty (`script -qc 'bash -i'`) before pushing. Known gap: if LiteBash later replaces a `.bashrc` that loads a distro config, the hand-off line goes with it; re-run LiteFish.
 
 **Headless is signalled explicitly, not inferred**: `is_noninteractive()` in `lib/print.sh` is true when `MYPCTOOLS_NONINTERACTIVE=1` **or** stdin is not a tty. Testing the tty alone is not enough — the CLI has a real terminal (so `sudo` can prompt) but must not ask questions. Every prompt goes through `confirm` or `simple_choose`, both of which take a default on EOF.
 

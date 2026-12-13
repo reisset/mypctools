@@ -29,7 +29,7 @@
 `z <dir>` = smart jump (zoxide)
 
 ## fzf
-- `Ctrl-R` = fuzzy history search
+- `Ctrl-R` = history search (fzf in bash, fish's own in fish)
 - `Ctrl-T` = fuzzy file picker
 - `Alt-C` = fuzzy cd
 
@@ -37,3 +37,7 @@
 - `c` = clear, `h` = history, `q` = exit
 - `please` = sudo
 - `md` = mkdir -p
+
+## fish (LiteFish)
+- Suggestions appear as you type: `→` accepts, `Alt-→` takes one word
+- Shortcuts like `gs` expand to the full command as you type

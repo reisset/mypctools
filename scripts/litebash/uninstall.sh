@@ -10,12 +10,13 @@ if [[ -f "$HOME/.bashrc.pre-litebash" ]]; then
     mv "$HOME/.bashrc.pre-litebash" "$HOME/.bashrc"
     print_success "Restored the ~/.bashrc from before LiteBash"
 elif [[ -f "$HOME/.bashrc" ]]; then
-    sed -i '/^# LiteBash$/d; /litebash\/litebash\.sh/d' "$HOME/.bashrc"
+    remove_rc_entry "$HOME/.bashrc" LiteBash litebash/litebash.sh
     print_success "Removed LiteBash from ~/.bashrc"
 fi
 
 rm -rf "$HOME/.local/share/litebash"
-uninstall_starship_config
+# LiteFish uses the same starship.toml
+[[ -e "$HOME/.local/share/litefish/litefish.fish" ]] || uninstall_starship_config
 
 echo ""
 if confirm "Remove installed CLI tools?" n; then

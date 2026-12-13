@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Packages, CLI tools and shell-config helpers for LiteBash.
+# Packages, CLI tools and shell-config helpers for LiteBash and LiteFish.
 # The caller sets LOCAL_BIN; the install functions also need lib/distro-detect.sh.
 
 _TOOLS_LIB_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -83,15 +83,16 @@ link_files() {
 # Makes <rc_file> source ~/.local/share/<entry> (e.g. litebash/litebash.sh).
 # If it loads a framework that would fight the bundle (oh-my-bash, bash-it,
 # distro configs), offers to replace it, keeping the original as
-# <rc_file>.pre-<bundle> — the uninstaller restores from there.
+# <rc_file>.pre-<bundle> — the uninstaller restores from there. An empty
+# <conflict_regex> skips that check. The line it writes is valid fish too.
 setup_rc_file() {
     local rc="$1" name="$2" entry="$3" conflicts="$4"
     local line="[ -f ~/.local/share/$entry ] && source ~/.local/share/$entry"
     local backup="$rc.pre-${entry%%/*}"
     # shellcheck disable=SC2088  # display only
-    local rc_name="~/${rc##*/}"
+    local rc_name="~${rc#"$HOME"}"
 
-    if [[ -f "$rc" ]] && grep -qE "$conflicts" "$rc"; then
+    if [[ -n "$conflicts" && -f "$rc" ]] && grep -qE "$conflicts" "$rc"; then
         print_warning "$rc_name loads a config that conflicts with $name (framework or distro defaults)"
         # Defaults to yes: declining appends $name to a config it fights with.
         if confirm "Replace $rc_name? The original is kept as ${backup##*/}" y; then
@@ -111,6 +112,28 @@ setup_rc_file() {
     fi
     printf '\n# %s\n%s\n' "$name" "$line" >> "$rc"
     print_success "Added $name to $rc_name"
+}
+
+# remove_rc_entry <rc_file> <bundle_name> <entry>
+# Undoes setup_rc_file: drops the "# <bundle_name>" line, the line naming
+# <entry> and the blank line before them. Writes back with cat, so an rc file
+# that is a symlink (a dotfiles repo) stays one.
+remove_rc_entry() {
+    local rc="$1" name="$2" entry="$3"
+    [[ -f "$rc" ]] || return 0
+    local tmp
+    tmp=$(mktemp) || return 1
+    if awk -v header="# $name" -v entry="$entry" '
+        index($0, entry) { next }
+        $0 == header     { blank = 0; next }
+        blank            { print ""; blank = 0 }
+        $0 == ""         { blank = 1; next }
+                         { print }
+        END              { if (blank) print "" }
+    ' "$rc" > "$tmp"; then
+        cat "$tmp" > "$rc"
+    fi
+    rm -f "$tmp"
 }
 
 install_starship_config() {

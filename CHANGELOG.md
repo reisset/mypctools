@@ -4,6 +4,18 @@ All notable changes to mypctools.
 
 ---
 
+## 2026-12-12 — LiteFish
+
+### Added
+- **LiteFish**: fish with the LiteBash tools, starship prompt and shortcuts, plus fish's own suggestions and Ctrl+R history search. The git shortcuts become abbreviations that expand as you type.
+- **Bash stays the login shell.** A line in `~/.bashrc` hands terminal windows and interactive SSH logins to fish, so scripts, `bash -c` and Claude Code keep running bash, and a missing fish falls back to bash. `bash --norc` gives plain bash.
+- On CachyOS, LiteFish offers to replace a `config.fish` that loads `cachyos-config.fish`; the original is kept as `config.fish.pre-litefish`.
+
+### Fixed
+- Uninstalling LiteBash no longer leaves a blank line behind in `~/.bashrc`, and keeps a symlinked `~/.bashrc` a symlink.
+
+---
+
 ## 2026-12-12 — Ghostty, fonts from packages
 
 ### Added

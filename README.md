@@ -20,7 +20,7 @@ mypctools
 Or skip the menu and install bundles directly:
 
 ```bash
-mypctools install litebash ghostty fastfetch claude
+mypctools install litefish ghostty fastfetch claude
 mypctools list
 mypctools update
 ```
@@ -32,6 +32,7 @@ Uninstall: `curl -fsSL https://raw.githubusercontent.com/reisset/mypctools/main/
 ## My Scripts
 
 - **LiteBash** — Bash with modern CLI tools (eza, bat, fzf, ripgrep, fd, zoxide, lazygit, starship). Sets bash as default.
+- **LiteFish** — Fish with the same tools and prompt. Bash stays the default shell; new terminals open fish.
 - **Ghostty / Kitty** — Terminal configs with JetBrains Mono. Themes: Catppuccin Mocha, Tokyo Night, HackTheBox, Ubuntu. Kitty is for GPUs too old for Ghostty.
 - **Fastfetch** — Tree-style layout, nerd font icons.
 - **GNOME Ubuntu** — Ubuntu GNOME defaults (Yaru, dock, fonts) for Arch.
