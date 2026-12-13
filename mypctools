@@ -295,7 +295,7 @@ Usage: mypctools [command]
   update                 update mypctools and re-sync configs
   -v, --version          show the installed version
 
-Example: mypctools install litebash kitty fastfetch claude
+Example: mypctools install litefish ghostty fastfetch claude
 EOF
 }
 
