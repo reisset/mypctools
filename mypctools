@@ -296,6 +296,7 @@ Usage: mypctools [command]
   -v, --version          show the installed version
 
 Example: mypctools install litefish ghostty fastfetch claude
+Change terminal theme: open the menu, pick Ghostty or Kitty, Reinstall.
 EOF
 }
 
