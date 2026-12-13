@@ -57,7 +57,7 @@ print_status "Downloading $THEME..."
 git clone --depth=1 --quiet https://github.com/spicetify/spicetify-themes.git "$TEMP_DIR/themes" \
     || { print_error "Failed to download themes"; exit 1; }
 mkdir -p "$THEMES_DIR"
-cp -r "$TEMP_DIR/themes/$THEME" "$THEMES_DIR/" || { print_error "Failed to install $THEME"; exit 1; }
+cp -R "$TEMP_DIR/themes/$THEME" "$THEMES_DIR/" || { print_error "Failed to install $THEME"; exit 1; }
 
 if ! spicetify config current_theme "$THEME" || ! spicetify config color_scheme "$SCHEME"; then
     print_error "Failed to configure spicetify"

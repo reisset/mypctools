@@ -13,6 +13,7 @@ All notable changes to mypctools.
 
 ### Fixed
 - Uninstalling LiteBash no longer leaves a blank line behind in `~/.bashrc`, and keeps a symlinked `~/.bashrc` a symlink.
+- LiteBash, LiteFish and GNOME Ubuntu no longer stop at "Sudo access required" on Ubuntu 26.04 with passwordless sudo (its `sudo-rs` refuses `sudo -v` without a terminal).
 
 ---
 

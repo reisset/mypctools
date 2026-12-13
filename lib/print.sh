@@ -27,7 +27,8 @@ check_network() {
 # Ask for sudo up front and keep it alive in the background, so a long install
 # doesn't stop for a password halfway through.
 init_sudo() {
-    sudo -v || { print_error "Sudo access required."; exit 1; }
+    # -n first: sudo-rs (Ubuntu 26.04) fails -v without a terminal even when no password is needed
+    sudo -n true 2>/dev/null || sudo -v || { print_error "Sudo access required."; exit 1; }
     while true; do sudo -n true; sleep 60; kill -0 "$$" || exit; done 2>/dev/null &
     _INIT_SUDO_PID=$!
     trap 'kill "$_INIT_SUDO_PID" 2>/dev/null' EXIT
