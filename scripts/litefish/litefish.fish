@@ -75,13 +75,7 @@ if status is-interactive
             return 1
         end
         switch $argv[1]
-            case '*.tar.bz2' '*.tbz2'
-                tar xjf $argv[1]
-            case '*.tar.gz' '*.tgz'
-                tar xzf $argv[1]
-            case '*.tar.xz'
-                tar xJf $argv[1]
-            case '*.tar'
+            case '*.tar' '*.tar.*' '*.tgz' '*.tbz2'
                 tar xf $argv[1]
             case '*.bz2'
                 bunzip2 $argv[1]
