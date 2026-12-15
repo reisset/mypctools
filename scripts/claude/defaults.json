@@ -11,7 +11,7 @@
     "workflowSizeGuideline": "small"
   },
   "state": {
-    "defaultToAgentsView": true,
+    "defaultToAgentsView": false,
     "leftArrowOpensAgents": true
   }
 }
