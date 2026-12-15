@@ -26,7 +26,7 @@ mypctools/
 │   ├── ghostty/, kitty/        # one-line wrappers around terminal_install, plus theme configs
 │   ├── fastfetch/              # Custom fastfetch config
 │   ├── gnome-ubuntu/           # Ubuntu GNOME defaults for Arch (paru); settings.sh holds every setting
-│   ├── claude/                 # CLAUDE.md + agents, claude-powerline statusline, cdsp alias
+│   ├── claude/                 # CLAUDE.md + agents, statusline.sh, cdsp alias
 │   └── spicetify/              # Spotify theming
 ├── lib/                        # Bash libraries
 │   ├── print.sh                # Output, confirm/simple_choose, init_sudo (pure bash)
@@ -75,7 +75,7 @@ Targets **CachyOS** (primary Arch flavor) and **Debian/Ubuntu**. The Debian-fami
 
 **Never `pacman -Sy` on its own**: `-Sy` followed by `-S` is a partial upgrade, which Arch does not support and which can break installed packages when a shared library moves. Arch installs use the current database; if it's stale, `pkg_install` tells the user to run `pacman -Syu`. Debian refreshes with `apt-get update`, which is safe.
 
-**Claude statusline is claude-powerline**: the `claude` bundle npm-installs `@owloops/claude-powerline` into `~/.local` and copies `scripts/claude/claude-powerline.json` (the stock look) to `~/.config/claude-powerline/config.json`. It autosyncs even though it installs packages: Node only when missing, and the npm reinstall on each update is what keeps claude-powerline current. A machine's own `~/.claude/claude-powerline.json` (what the `/powerline` wizard writes) takes precedence, so per-machine looks survive updates. Keep the stock config free of Nerd Font glyphs (the `powerline` and `capsule` styles use them); `tui` and `minimal` render in any terminal. It's kept on purpose for its look: the built-in statusline works but isn't as slick, and Node is the accepted price. Don't propose replacing it. It installs `@1` with `--engine-strict`, then the `echo '{}'` smoke test, so a release that needs a newer Node than the distro ships is refused and the working one stays, and a broken install fails loudly; see `scripts/claude/install.sh`.
+**Claude statusline is our own script**: `scripts/claude/statusline.sh` (bash, needs only `jq` and `git`) is copied to `~/.claude/statusline.sh`. It replaced claude-powerline in December 2026, so there is no plugin, npm or Node to keep working; don't bring one back. Two lines: folder, git, PR, model and effort; then context, 5h/7d limits and lines changed. It drops the least important parts to fit `$COLUMNS`. Its folder, branch and PR icons are Nerd Font glyphs, set at the top of the file. Edit the repo copy: an update overwrites `~/.claude/statusline.sh`, moving an edited one to `.backup.<date>` first. `install.sh` also removes the claude-powerline older versions installed, but leaves Node alone.
 
 **Global CLAUDE.md and agents live in the repo**: `scripts/claude/CLAUDE.global.md` installs to `~/.claude/CLAUDE.md`; it is not named `CLAUDE.md` because Claude Code would load it as that directory's project memory. `agents/*.md` install to `~/.claude/agents/`, and settings gets `env.CLAUDE_CODE_SUBAGENT_MODEL=sonnet`, the default for agents without a model (a model in an agent's frontmatter still wins). Autosync overwrites these, so edit the repo copies; a locally edited `~/.claude/CLAUDE.md` is moved to `.backup.<date>`, not lost. `Explore` deliberately overrides the built-in agent.
 
