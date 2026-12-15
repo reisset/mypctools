@@ -59,7 +59,6 @@ detect_distro() {
             exit 1
             ;;
     esac
-
 }
 
 # Refresh the package index, once per run. Debian only: on Arch, `pacman -Sy`

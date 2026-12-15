@@ -8,6 +8,14 @@ SHARED_STARSHIP_TOML="$(readlink -f "$_TOOLS_LIB_DIR/../scripts/shared/prompt/st
 source "$_TOOLS_LIB_DIR/print.sh"
 source "$_TOOLS_LIB_DIR/symlink.sh"
 
+# The CLI tools' packages; Debian/Ubuntu name fd and the GitHub CLI differently
+TOOL_PKGS=(eza bat fzf ripgrep btop micro zoxide lazygit tealdeer starship)
+if command -v pacman &>/dev/null; then
+    TOOL_PKGS+=(fd github-cli)
+else
+    TOOL_PKGS+=(fd-find gh)
+fi
+
 # Tools older versions installed into ~/.local/bin from GitHub releases
 LOCAL_TOOLS=(fzf eza zoxide lazygit tldr starship)
 
@@ -28,17 +36,8 @@ install_shell_tools() {
     mkdir -p "$LOCAL_BIN"
     export PATH="$LOCAL_BIN:$PATH"
 
-    # Same tools on both; Debian/Ubuntu name fd and the GitHub CLI differently
-    local pkgs
-    case "$PKG_MGR" in
-        pacman) pkgs=(curl unzip tar git jq bat fzf ripgrep fd btop micro github-cli
-                      eza zoxide lazygit tealdeer starship) ;;
-        apt)    pkgs=(curl unzip tar git jq bat fzf ripgrep fd-find btop micro gh
-                      eza zoxide lazygit tealdeer starship) ;;
-    esac
-
     print_status "Installing packages..."
-    pkg_install "${pkgs[@]}"
+    pkg_install curl unzip tar git jq "${TOOL_PKGS[@]}"
     create_debian_symlinks
 
     # Old GitHub copies shadow the package on PATH and never update
@@ -178,16 +177,14 @@ uninstall_local_tools() {
 # Print the command that removes LiteBash's system packages, listing only
 # those actually installed: apt aborts the whole removal on an unknown name.
 print_pkg_removal_instructions() {
-    local candidates=() installed=() pkg cmd
+    local installed=() pkg cmd
     if command -v pacman &>/dev/null; then
-        candidates=(eza bat fzf ripgrep fd btop micro github-cli zoxide lazygit tealdeer starship)
-        for pkg in "${candidates[@]}"; do
+        for pkg in "${TOOL_PKGS[@]}"; do
             pacman -Qq "$pkg" &>/dev/null && installed+=("$pkg")
         done
         cmd="sudo pacman -Rs"
     elif command -v dpkg-query &>/dev/null; then
-        candidates=(eza bat fzf ripgrep fd-find btop micro gh zoxide lazygit tealdeer starship)
-        for pkg in "${candidates[@]}"; do
+        for pkg in "${TOOL_PKGS[@]}"; do
             dpkg-query -W -f='${Status}' "$pkg" 2>/dev/null | grep -q "install ok installed" && installed+=("$pkg")
         done
         cmd="sudo apt remove"
