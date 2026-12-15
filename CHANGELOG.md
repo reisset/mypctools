@@ -4,6 +4,17 @@ All notable changes to mypctools.
 
 ---
 
+## 2026-12-15 — Our own Claude statusline
+
+### Changed
+- **The Claude statusline is our own `statusline.sh` again**, replacing claude-powerline: two lines with folder, git, PR, model and effort, then context, 5h/7d limits and lines changed. It shortens itself to fit the terminal.
+- An edited `~/.claude/statusline.sh` is backed up before an update overwrites it.
+
+### Removed
+- **claude-powerline**, its config and its cache; the next `mypctools update` cleans them up. The Claude bundle no longer needs Node, but doesn't uninstall it.
+
+---
+
 ## 2026-12-12 — LiteFish
 
 ### Added

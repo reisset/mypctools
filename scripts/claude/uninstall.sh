@@ -2,13 +2,11 @@
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$SCRIPT_DIR/../../lib/print.sh"
 
-if command -v npm &>/dev/null; then
-    npm uninstall --global --prefix "$HOME/.local" --loglevel=error @owloops/claude-powerline
-fi
-rm -f "$HOME/.config/claude-powerline/config.json"
-rmdir "$HOME/.config/claude-powerline" 2>/dev/null
-# The bash statusline older versions installed
 rm -f "$HOME/.claude/statusline.sh"
+# The claude-powerline statusline older versions installed
+rm -rf "$HOME/.local/lib/node_modules/@owloops/claude-powerline" "$HOME/.config/claude-powerline" "$HOME/.claude/powerline"
+rm -f "$HOME/.local/bin/claude-powerline"
+rmdir "$HOME/.local/lib/node_modules/@owloops" 2>/dev/null
 
 if [[ -e "$HOME/.claude/CLAUDE.md" ]]; then
     if cmp -s "$SCRIPT_DIR/CLAUDE.global.md" "$HOME/.claude/CLAUDE.md"; then
