@@ -36,7 +36,10 @@
 ## Tips
 - `c` = clear, `h` = history, `q` = exit
 - `please` = sudo
-- `md` = mkdir -p
+- `md` = mkdir -p, `rd` = rmdir
+- `mkcd <dir>` = create a directory and enter it
+- `extract <file>` = unpack any archive
+- `cdsp` = Claude Code without permission prompts (Claude bundle)
 
 ## fish (LiteFish)
 - Suggestions appear as you type: `→` accepts, `Alt-→` takes one word

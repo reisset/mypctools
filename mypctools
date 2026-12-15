@@ -11,8 +11,8 @@ MIRROR="$HOME/.local/share/mypctools"
 source "$ROOT/lib/print.sh"
 
 # id|name|description|marker (relative to $HOME)|autosync
-# AutoSync bundles are config-only and safe to re-run silently, so `update`
-# re-runs them; leave it "no" for anything that installs packages.
+# `update` re-runs autosync bundles silently: "yes" only if the bundle applies
+# config and installs a package only when it's missing.
 BUNDLES=(
     "litebash|LiteBash|bash + modern CLI tools|.local/share/litebash/litebash.sh|no"
     "litefish|LiteFish|fish + modern CLI tools|.local/share/litefish/litefish.fish|no"

@@ -20,8 +20,8 @@ When implementing UI changes from a plan, show a preview of text content (labels
 mypctools/
 ├── mypctools                   # Launcher: menu, CLI, update (bash, symlinked into ~/.local/bin)
 ├── scripts/                    # Script bundles with install/uninstall.sh each
-│   ├── shared/                 # starship.toml, aliases.sh, TOOLS.md
-│   ├── litebash/               # bash + modern CLI tools (shell config only)
+│   ├── shared/                 # prompt/starship.toml, shell/aliases.sh, shell/TOOLS.md
+│   ├── litebash/               # bash + modern CLI tools
 │   ├── litefish/               # fish config + .bashrc hand-off; same tools as litebash
 │   ├── ghostty/, kitty/        # one-line wrappers around terminal_install, plus theme configs
 │   ├── fastfetch/              # Custom fastfetch config
@@ -34,14 +34,14 @@ mypctools/
 │   ├── tools-install.sh        # LiteBash/LiteFish: CLI tools, rc file, login shell, uninstall helpers
 │   ├── terminal-install.sh     # terminal_install / terminal_uninstall for ghostty and kitty
 │   └── symlink.sh              # safe_symlink(): idempotent, backs up what it replaces
-├── .github/workflows/lint.yml  # bash -n + ShellCheck on every push to main
+├── .github/workflows/lint.yml  # bash -n + ShellCheck on pushes to main and PRs
 ├── install.sh                  # curl|bash installer
 └── uninstall.sh
 ```
 
 ## Key Patterns
 
-**Adding a new script bundle**: Create `scripts/<name>/` with `install.sh` and optionally `uninstall.sh`, then add one line to `BUNDLES` in `mypctools`. Set autosync to `yes` only for config-only bundles (safe to re-run silently); leave `no` for bundles that install packages or have side-effects.
+**Adding a new script bundle**: Create `scripts/<name>/` with `install.sh` and optionally `uninstall.sh`, then add one line to `BUNDLES` in `mypctools`. Set autosync to `yes` only if `update` can re-run it silently: it applies config, and installs a package only when that package is missing. Leave `no` for bundles that need sudo or a prompt every time.
 
 **Installing packages**: always `pkg_install <pkg>...` (lib/distro-detect.sh), never `$PKG_INSTALL` or `sudo apt`/`pacman` directly. It batches into one transaction, falls back to one package at a time (one unknown name fails a whole apt run), refreshes the apt index once per run, and waits out the dpkg lock.
 
@@ -63,19 +63,19 @@ Targets **CachyOS** (primary Arch flavor) and **Debian/Ubuntu**. The Debian-fami
 
 ## Design Decisions
 
-**No compiled launcher**: mypctools was a Go/Bubble Tea TUI until November 2026. A binary can't update through git, so every TUI change needed a tag, a release, checksums and a self-updater, and the in-app "Pull Updates" only ever refreshed the scripts. The bash launcher lives in the repo, so updating the repo updates everything. Don't reintroduce a build or release step.
+**No compiled launcher**: the launcher was a Go TUI until November 2026. A binary can't update through git; the bash launcher lives in the repo, so updating the repo updates everything. Don't reintroduce a build or release step.
 
 **Runtime clone is a mirror, never merged**: `install.sh` clones to `~/.local/share/mypctools` and symlinks its `mypctools` into `~/.local/bin`. `mypctools update` force-syncs that clone (fetch, unshallow if needed, `reset --hard origin/main`), never `git pull --ff-only`: a plain ff-pull cannot recover if remote history is ever rewritten. `update` refuses to run anywhere else, so it can't wipe a dev checkout; running `./mypctools` from a checkout uses that checkout's scripts, which is how to test changes.
 
-**No system maintenance**: system update, cleanup and the service manager were removed in v0.42.0 — they were never used and were the riskiest thing here (`pacman -Syu`, orphan removal, systemd control). Typing `paru -Syu` beats launching a menu to run it. Don't add them back.
+**No system maintenance**: system update, cleanup and the service manager were removed: never used, and the riskiest thing here. Don't add them back.
 
-**Packages only**: on the baseline every CLI tool is packaged, so the GitHub-release fallbacks and starship's install script were deleted in November 2026. Release-asset regexes rot silently (three arm64 patterns were broken for months), unauthenticated API calls are limited to 60/hr, and a binary in `~/.local/bin` never updates. The one GitHub download left is spicetify, which no official repo packages: it installs through its vendor's `curl | sh` script and clones its themes from GitHub (`scripts/spicetify/install.sh`).
+**Packages only**: on the baseline every CLI tool is packaged, so don't add GitHub-release downloads: asset patterns rot silently, unauthenticated API calls are limited to 60/hr, and a binary in `~/.local/bin` never updates. The one exception is spicetify, which no official repo packages: it installs through its vendor's `curl | sh` script and clones its themes from GitHub (`scripts/spicetify/install.sh`).
 
-**Terminals draw their own icons**: the starship prompt, fastfetch and eza use Nerd Font icons. Ghostty and Kitty ship those symbols built in, so the terminal bundles install only JetBrains Mono, which is packaged on every supported distro (Ghostty also has it built in). Alacritty was retired in December 2026: it needs a Nerd Font installed, Debian 13 / Ubuntu 26.04 package none, and the UbuntuMono download plus `lib/github.sh` existed only for that. Ghostty needs OpenGL 4.3 (below that it shows a black window) and is packaged on Arch and Ubuntu 26.04 (universe) but not Debian 13; Kitty is the bundle for those cases. Kitty uses its built-in icons only when no installed font has them, and CachyOS ships Nerd Fonts whose icons come out small, so the Kitty configs `symbol_map` the private-use area to `Symbols Nerd Font Mono`, which Kitty resolves to its bundled copy. Don't add a Nerd Font download back.
+**Terminals draw their own icons**: the starship prompt, fastfetch, eza and the Claude statusline use Nerd Font icons. Ghostty and Kitty have those built in, so the terminal bundles install only JetBrains Mono, which every supported distro packages. Don't add a Nerd Font download, or a terminal that needs one (why Alacritty was retired). Ghostty needs OpenGL 4.3 (below that it shows a black window) and is packaged on Arch and Ubuntu 26.04 (universe) but not Debian 13; Kitty is the bundle for those cases. Kitty uses its built-in icons only when no installed font has them, and CachyOS ships Nerd Fonts whose icons come out small, so the Kitty configs `symbol_map` the private-use area to `Symbols Nerd Font Mono`, which Kitty resolves to its bundled copy.
 
 **Never `pacman -Sy` on its own**: `-Sy` followed by `-S` is a partial upgrade, which Arch does not support and which can break installed packages when a shared library moves. Arch installs use the current database; if it's stale, `pkg_install` tells the user to run `pacman -Syu`. Debian refreshes with `apt-get update`, which is safe.
 
-**Claude statusline is our own script**: `scripts/claude/statusline.sh` (bash, needs only `jq` and `git`) is copied to `~/.claude/statusline.sh`. It replaced claude-powerline in December 2026, so there is no plugin, npm or Node to keep working; don't bring one back. Two lines: folder, git, PR, model and effort; then context, 5h/7d limits and lines changed. It drops the least important parts to fit `$COLUMNS`. Its folder, branch and PR icons are Nerd Font glyphs, set at the top of the file. Edit the repo copy: an update overwrites `~/.claude/statusline.sh`, moving an edited one to `.backup.<date>` first. `install.sh` also removes the claude-powerline older versions installed, but leaves Node alone.
+**Claude statusline is our own script**: `scripts/claude/statusline.sh` (bash, needs only `jq` and `git`) is copied to `~/.claude/statusline.sh`. Don't replace it with a plugin or anything that needs Node. It drops the least important parts to fit `$COLUMNS`; colors and icons are set at the top of the file. Edit the repo copy: an update overwrites the installed one, moving an edited one to `.backup.<date>` first.
 
 **Global CLAUDE.md and agents live in the repo**: `scripts/claude/CLAUDE.global.md` installs to `~/.claude/CLAUDE.md`; it is not named `CLAUDE.md` because Claude Code would load it as that directory's project memory. `agents/*.md` install to `~/.claude/agents/`, and settings gets `env.CLAUDE_CODE_SUBAGENT_MODEL=sonnet`, the default for agents without a model (a model in an agent's frontmatter still wins). Autosync overwrites these, so edit the repo copies; a locally edited `~/.claude/CLAUDE.md` is moved to `.backup.<date>`, not lost. `Explore` deliberately overrides the built-in agent.
 
