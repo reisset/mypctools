@@ -27,7 +27,7 @@ scripts/
   ghostty/, kitty/          # one-line wrappers around terminal_install, plus theme configs
   fastfetch/, spicetify/
   gnome-ubuntu/             # Ubuntu GNOME look for Arch (paru); settings.sh holds every setting
-  claude/                   # CLAUDE.global.md, agents, statusline.sh, cdsp alias
+  claude/                   # CLAUDE.global.md, agents, statusline.sh, defaults.json, cdsp alias
 ```
 
 ## Patterns
@@ -67,4 +67,5 @@ scripts/
 **Claude bundle**: edit the repo copies, never the installed ones: autosync overwrites them, backing up an edited `CLAUDE.md` or `statusline.sh` (not agents) to `.backup.<date>`.
 - `CLAUDE.global.md` has that name so Claude Code doesn't load it as project memory.
 - `statusline.sh` needs only `jq` and `git`; don't replace it with a plugin or anything needing Node.
+- `defaults.json` holds preferences: `settings` goes to `~/.claude/settings.json`, `state` to `~/.claude.json`. They only fill in what a machine hasn't set. Keep permissions, plugins and anything secret out of it.
 - `Explore` deliberately overrides the built-in agent. `CLAUDE_CODE_SUBAGENT_MODEL=sonnet` is the default for agents that don't name a model.

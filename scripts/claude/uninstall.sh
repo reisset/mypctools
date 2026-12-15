@@ -28,4 +28,4 @@ for rc in "$HOME/.bashrc" "$HOME/.zshrc" "$HOME/.config/fish/config.fish"; do
     [[ -f "$rc" ]] && sed -i '/^# Claude Code shortcut$/d; /^alias cdsp[= ]/d' "$rc"
 done
 
-print_success "Removed the Claude config, statusline and cdsp alias. Restart your shell."
+print_success "Removed the Claude config, statusline and cdsp alias. Your preferences stay. Restart your shell."

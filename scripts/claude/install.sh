@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Claude Code: global CLAUDE.md, Explore/maker agents, statusline and the cdsp alias
+# Claude Code: global CLAUDE.md, Explore/maker agents, statusline, preferences
+# and the cdsp alias
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$SCRIPT_DIR/../../lib/distro-detect.sh"
@@ -41,18 +42,34 @@ print_success "Installed CLAUDE.md and agents"
 
 copy_config "$SCRIPT_DIR/statusline.sh" "$HOME/.claude/statusline.sh" 755 || exit 1
 
-# Write through cat rather than mv, so the file keeps its permissions (and
-# stays a symlink, if it is one)
-settings="$HOME/.claude/settings.json"
-[[ -s "$settings" ]] || echo '{}' > "$settings"
-tmp=$(mktemp)
-if ! jq '.statusLine = {"type": "command", "command": "~/.claude/statusline.sh", "padding": 0, "refreshInterval": 60} | .env.CLAUDE_CODE_SUBAGENT_MODEL = "sonnet"' "$settings" > "$tmp"; then
-    rm -f "$tmp"
-    print_error "Could not update $settings (is it valid JSON?)"
-    exit 1
-fi
-cat "$tmp" > "$settings"
-rm -f "$tmp"
+# merge_json <file> <jq filter>: edits a JSON file, with defaults.json as
+# $defaults. Swapped in with mv, so a running Claude never reads half a file.
+merge_json() {
+    local file tmp
+    file=$(readlink -f "$1")
+    [[ -s "$file" ]] || (umask 077; echo '{}' > "$file")
+    tmp=$(mktemp "$file.XXXXXX") || return 1
+    if ! jq --slurpfile d "$SCRIPT_DIR/defaults.json" "\$d[0] as \$defaults | $2" "$file" > "$tmp"; then
+        rm -f "$tmp"
+        print_error "Could not update $1 (is it valid JSON?)"
+        return 1
+    fi
+    if cmp -s "$tmp" "$file"; then
+        rm -f "$tmp"
+    else
+        chmod --reference="$file" "$tmp"
+        mv "$tmp" "$file"
+    fi
+}
+
+# Preferences only fill in what this machine hasn't set, so a /config choice
+# survives updates. ~/.claude.json is Claude Code's own state file; the agents
+# options are only read from there.
+merge_json "$HOME/.claude/settings.json" '. + ($defaults.settings * .)
+    | .statusLine = {"type": "command", "command": "~/.claude/statusline.sh", "padding": 0, "refreshInterval": 60}
+    | .env.CLAUDE_CODE_SUBAGENT_MODEL = "sonnet"' || exit 1
+merge_json "$HOME/.claude.json" '. + ($defaults.state * .)' || exit 1
+print_success "Applied default preferences"
 
 # The claude-powerline statusline older versions installed
 rm -rf "$HOME/.local/lib/node_modules/@owloops/claude-powerline" "$HOME/.config/claude-powerline" "$HOME/.claude/powerline"
