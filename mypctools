@@ -21,6 +21,7 @@ BUNDLES=(
     "fastfetch|Fastfetch|system info config|.config/fastfetch/config.jsonc|yes"
     "gnome-ubuntu|GNOME Ubuntu|Ubuntu look on Arch|.local/share/gnome-ubuntu/installed|no"
     "claude|Claude|CLAUDE.md, agents, statusline|.claude/statusline.sh|yes"
+    "firefox|Firefox|privacy and UI preferences|.local/share/firefox-prefs/profile|yes"
     "spicetify|Spicetify|Spotify theme|.config/spicetify/config-xpui.ini|no"
 )
 

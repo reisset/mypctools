@@ -2,6 +2,10 @@
 
 What changed for users, newest first. Details are in git history.
 
+## 2026-12-21 — Firefox
+- Added **Firefox**: installs `user.js` into the default profile and keeps it in step on `mypctools update`. The uBlock Origin backup to restore is `scripts/firefox/ublock-backup.txt`.
+- Firefox looks up sites over encrypted DNS (DoH to Quad9), falling back to the network's DNS where that fails.
+
 ## 2026-12-15 — Our own Claude statusline
 - The Claude statusline is our own `statusline.sh`, replacing claude-powerline. The next `mypctools update` removes the old one. Node is no longer needed, but isn't uninstalled.
 - The Claude bundle sets default preferences (Concise output, ← opens agents, theme and display options) where a machine has no choice of its own.

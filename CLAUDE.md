@@ -27,6 +27,7 @@ scripts/
   ghostty/, kitty/          # one-line wrappers around terminal_install, plus theme configs
   fastfetch/, spicetify/
   gnome-ubuntu/             # Ubuntu GNOME look for Arch (paru); settings.sh holds every setting
+  firefox/                  # user.js copied into the default profile, uBlock backup
   claude/                   # CLAUDE.global.md, agents, statusline.sh, defaults.json, cdsp alias
 ```
 
@@ -63,6 +64,9 @@ scripts/
 - Ghostty needs OpenGL 4.3 (a black window below that) and isn't packaged on Debian 13; Kitty covers those cases.
 - Ghostty's installed marker is `.theme`, because it writes its own `config.ghostty` on first launch.
 - Kitty prefers an installed Nerd Font, whose icons come out small (CachyOS ships some), hence the `symbol_map` line in its configs.
+
+**Firefox**: `user.js` is copied, not linked: the Snap can't read hidden folders in `$HOME`. It needs a profile, so Firefox must have been opened once; the bundle never installs or launches Firefox. Search engine, Sync and uBlock settings stay manual steps.
+- Encrypted DNS is Firefox's DoH (`user.js`), not a system resolver: system-wide DoT either goes unauthenticated (opportunistic) or breaks captive portals, still sends queries to the network's DHCP server, and needs sudo. Don't add a DNS bundle back.
 
 **Claude bundle**: edit the repo copies, never the installed ones: autosync overwrites them, backing up an edited `CLAUDE.md` or `statusline.sh` (not agents) to `.backup.<date>`.
 - `CLAUDE.global.md` has that name so Claude Code doesn't load it as project memory.

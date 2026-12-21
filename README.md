@@ -36,6 +36,7 @@ Uninstall: `curl -fsSL https://raw.githubusercontent.com/reisset/mypctools/main/
 - **Ghostty / Kitty** — Terminal configs with JetBrains Mono. Themes: Catppuccin Mocha, Tokyo Night, HackTheBox, Ubuntu. Kitty is for Debian 13 (no Ghostty package) and GPUs too old for Ghostty.
 - **Fastfetch** — Tree-style layout, Nerd Font icons.
 - **GNOME Ubuntu** — Ubuntu GNOME defaults (Yaru, dock, fonts) for Arch. Run it from a GNOME session.
+- **Firefox** — `user.js` for the default profile: no telemetry, AI features or sponsored content, HTTPS-only, encrypted DNS (Quad9), ProtonPass instead of the password manager. Re-synced on update. Open Firefox once first.
 - **Spicetify** — StarryNight or text theme for native Spotify (not Flatpak or Snap).
 - **Claude** — Claude Code global `CLAUDE.md`, Explore/maker agents, statusline, default preferences and `cdsp` alias.
 
