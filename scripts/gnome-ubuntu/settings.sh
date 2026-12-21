@@ -59,17 +59,28 @@ org.gnome.shell.extensions.tiling-assistant focus-hint-outline-style 1
 org.gnome.settings-daemon.plugins.power sleep-inactive-ac-timeout 0
 org.gnome.settings-daemon.plugins.power power-button-action 'interactive'
 org.gnome.nautilus.icon-view default-zoom-level 'small'
+org.gnome.nautilus.preferences open-folder-on-dnd-hover false
+
+# File pickers (GTK 3 and 4): folders first, open in the app's current folder
+org.gtk.Settings.FileChooser sort-directories-first true
+org.gtk.Settings.FileChooser startup-mode 'cwd'
+org.gtk.gtk4.Settings.FileChooser sort-directories-first true
+org.gtk.gtk4.Settings.FileChooser startup-mode 'cwd'
 
 org.gnome.shell.extensions.ding show-trash false
 org.gnome.shell.extensions.ding show-volumes false
 org.gnome.shell.extensions.ding start-corner 'bottom-right'
+org.gnome.shell.extensions.ding icon-size 'small'
+org.gnome.shell.extensions.ding arrangeorder 'DESCENDINGNAME'
 
 org.gnome.shell.extensions.dash-to-dock dock-position 'LEFT'
 org.gnome.shell.extensions.dash-to-dock extend-height true
 org.gnome.shell.extensions.dash-to-dock dock-fixed false
 org.gnome.shell.extensions.dash-to-dock autohide false
 org.gnome.shell.extensions.dash-to-dock intellihide true
+org.gnome.shell.extensions.dash-to-dock intellihide-mode 'ALL_WINDOWS'
 org.gnome.shell.extensions.dash-to-dock dash-max-icon-size 48
+org.gnome.shell.extensions.dash-to-dock icon-size-fixed true
 org.gnome.shell.extensions.dash-to-dock show-trash true
 org.gnome.shell.extensions.dash-to-dock show-mounts true
 org.gnome.shell.extensions.dash-to-dock show-apps-at-top false
@@ -82,6 +93,12 @@ org.gnome.shell.extensions.dash-to-dock background-opacity 0.8
 org.gnome.shell.extensions.dash-to-dock disable-overview-on-startup true
 org.gnome.shell.extensions.dash-to-dock hot-keys false
 org.gnome.shell.extensions.dash-to-dock shortcut ['']
+org.gnome.shell.extensions.dash-to-dock scroll-action 'switch-workspace'
+org.gnome.shell.extensions.dash-to-dock middle-click-action 'launch'
+org.gnome.shell.extensions.dash-to-dock shift-click-action 'launch'
+org.gnome.shell.extensions.dash-to-dock shift-middle-click-action 'minimize'
+org.gnome.shell.extensions.dash-to-dock show-mounts-only-mounted false
+org.gnome.shell.extensions.dash-to-dock show-mounts-network true
 "
 
 # Prints the keys this GNOME doesn't have (accent-color before GNOME 47, or
