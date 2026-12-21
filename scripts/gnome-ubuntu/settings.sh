@@ -38,7 +38,8 @@ org.gnome.mutter edge-tiling false
 org.gnome.mutter dynamic-workspaces true
 org.gnome.mutter workspaces-only-on-primary true
 
-# Alt+Tab switches windows, not apps; Super+D shows the desktop
+# Alt+Tab switches windows, not apps; Super+D shows the desktop; Super+Q closes
+org.gnome.desktop.wm.keybindings close ['<Super>q', '<Alt>F4']
 org.gnome.desktop.wm.keybindings switch-applications ['<Super>Tab']
 org.gnome.desktop.wm.keybindings switch-applications-backward ['<Shift><Super>Tab']
 org.gnome.desktop.wm.keybindings switch-windows ['<Alt>Tab']
