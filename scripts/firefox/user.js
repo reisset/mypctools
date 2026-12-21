@@ -133,18 +133,17 @@ user_pref("network.file.disable_unc_paths", true);
 user_pref("network.gio.supported-protocols", "");
 
 // === NETWORK HARDENING ===
+// No speculative-connect prefs: uBlock Origin's "Disable pre-fetching" (on by
+// default) sets network.http.speculative-parallel-limit to 0 and overrides them.
 user_pref("network.dns.disablePrefetch", true);
 user_pref("network.dns.disablePrefetchFromHTTPS", true);
 user_pref("network.http.referer.XOriginTrimmingPolicy", 2);
-user_pref("network.http.speculative-parallel-limit", 6);  // re-enable so speculative-connect works
 user_pref("network.predictor.enable-prefetch", false);
 user_pref("network.predictor.enabled", false);
 user_pref("network.prefetch-next", false);
 user_pref("network.proxy.socks_remote_dns", true);
 user_pref("network.captive-portal-service.enabled", true);
 user_pref("network.connectivity-service.enabled", false);
-user_pref("browser.places.speculativeConnect.enabled", true);
-user_pref("browser.urlbar.speculativeConnect.enabled", true);
 user_pref("media.peerconnection.ice.default_address_only", true);
 user_pref("media.peerconnection.ice.proxy_only_if_behind_proxy", true);
 user_pref("browser.privatebrowsing.forceMediaMemoryCache", true);
